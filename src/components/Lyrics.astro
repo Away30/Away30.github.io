@@ -1,0 +1,189 @@
+---
+import type { CollectionEntry } from 'astro:content';
+import { parseLyrics } from '../lib/lyrics';
+import { ymd, updatedText } from '../lib/dates';
+import posts from '../data/posts.json';
+import { OLD } from '../data/site';
+interface Props { post: CollectionEntry<'posts'> }
+const { post } = Astro.props;
+const { title, category, tags, url, date, updated } = post.data;
+const album = parseLyrics(post.body!);
+const years = [...new Set(album.tracks.map((t) => t.year))];
+
+const ordered = [...posts].sort((a, b) => a.date.localeCompare(b.date));
+const here = ordered.findIndex((p) => p.url === url);
+const newer = ordered[here + 1], older = ordered[here - 1];
+const data = album.tracks.map((t) => ({
+  slug: t.slug, title: t.title, year: t.year,
+  text: t.lines.map((l) => l.en + l.zh).join('') + t.note,
+}));
+---
+<main id="main" class="lyrics">
+  <header>
+    <h1>{title}</h1>
+    <p class="intro">{album.intro}</p>
+  </header>
+
+  <div class="disc">
+    <canvas id="record" role="img" aria-label={`一张金唱片，${album.tracks.length} 条音轨对应 ${album.tracks.length} 段歌词`}></canvas>
+    <output id="tip" hidden></output>
+  </div>
+
+  <div class="index">
+    <nav aria-label="目录" class="toc">
+      {years.map((y) => (
+        <section>
+          <h2 id={`toc-${y}`}>{y}</h2>
+          <ol aria-labelledby={`toc-${y}`}>
+            {album.tracks.map((t, i) => t.year === y && (
+              <li><a href={`#${t.slug}`} data-i={i}><span>{t.title}</span><time>{t.date}</time></a></li>
+            ))}
+          </ol>
+        </section>
+      ))}
+    </nav>
+    <p class="meta">
+      <time datetime={ymd(date)}>{ymd(date)}</time>
+      <a href={`${OLD}/categories/${category}/`}>{category}</a>
+      {tags.map((t) => <a href={`${OLD}/tags/${t}/`}>{t}</a>)}
+      {updated && <span>{updatedText(updated)}</span>}
+    </p>
+  </div>
+
+  <div class="tracks">
+    {years.map((y) => (
+      <section class="year">
+        <h2 id={y}>{y}</h2>
+        {album.tracks.map((t, i) => t.year === y && (
+          <article id={t.slug} data-i={i}>
+            <h3>{t.title}</h3>
+            <blockquote>
+              {t.lines.map((l) => <p>{l.en && <span lang="en">{l.en}</span>}{l.zh && <span>{l.zh}</span>}</p>)}
+              <footer>{t.credit}</footer>
+            </blockquote>
+            <p class="note"><b>{t.date}</b>{t.note}</p>
+          </article>
+        ))}
+      </section>
+    ))}
+
+    <div class="end">
+      <p>本博客所有文章除特别声明外，均采用 <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.zh" rel="nofollow noopener">CC BY-SA 4.0 协议</a> ，转载请注明出处！</p>
+      <nav aria-label="相邻文章">
+        {newer && <a href={OLD + newer.url}><small>上一篇</small>{newer.title}</a>}
+        {older && <a href={OLD + older.url}><small>下一篇</small>{older.title}</a>}
+      </nav>
+    </div>
+  </div>
+</main>
+<script type="application/json" id="tracks" set:html={JSON.stringify({ tracks: data, label: { title: album.heading, etched: album.intro, name: 'AWAY’S SPACE' } }).replace(/</g, '\\u003c')} />
+
+<style>
+  .lyrics { --gold: #e9c67e; display: grid; grid-template-columns: minmax(0, 54fr) minmax(0, 46fr); }
+  header, .index, .tracks { grid-column: 2; padding-right: var(--gutter); }
+  header { display: flex; flex-direction: column; justify-content: end; min-height: 36svh; padding-top: 110px; }
+  .index { min-height: 64svh; padding-block: clamp(24px, 4vh, 44px) 60px; }
+  .disc { grid-column: 1; grid-row: 1 / span 3; position: sticky; top: 0; align-self: start; height: 100vh; }
+  canvas { position: absolute; top: 50%; right: 5%; translate: 0 -50%; width: min(100vh - 70px, 58vw); aspect-ratio: 1; }
+  #tip { position: fixed; z-index: 6; padding: 6px 12px; background: var(--ink); color: var(--bg); font: 16px/1.5 var(--hand); border-radius: 3px; pointer-events: none; white-space: nowrap; }
+
+  h1 { font-size: clamp(38px, 4.4vw, 68px); line-height: 1.12; }
+  .intro { margin-top: 14px; font: 21px/1.6 var(--hand); color: var(--gold); }
+  .toc section { display: grid; grid-template-columns: 64px minmax(0, 1fr); padding-block: 12px; border-top: 1px solid var(--line); }
+  .toc h2 { font: 500 16px/32px var(--ui); color: var(--soft); }
+  .toc ol { columns: 2 240px; column-gap: 28px; }
+  .toc li { break-inside: avoid; }
+  .toc a { display: flex; justify-content: space-between; gap: 12px; font-size: 16px; line-height: 32px; }
+  .toc a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: -.5em; }
+  .toc a:hover, .toc a.on { color: var(--gold); }
+  .toc time { color: var(--faint); font-variant-numeric: tabular-nums; }
+  .meta { display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 20px; font-size: 15px; color: var(--faint); }
+  .meta a { color: var(--soft); }
+
+  .year > h2 { font: 400 clamp(72px, 10vw, 150px)/1 var(--ui); letter-spacing: -.04em; color: transparent; -webkit-text-stroke: 1.200px rgb(233 198 126 / .6); }
+  article { min-height: 74vh; padding-block: 10vh; scroll-margin-top: 0; display: flex; flex-direction: column; justify-content: center; opacity: .55; transition: opacity .5s; }
+  article.on, article:focus-within, article:hover { opacity: 1; }
+  h3 { font-size: clamp(28px, 3vw, 42px); line-height: 1.2; margin-left: -.5em; color: var(--gold); }
+  blockquote { margin: 26px 0 0; }
+  blockquote p + p { margin-top: 15px; }
+  blockquote span { display: block; font: 20px/1.55 var(--hand); text-wrap: balance; }
+  blockquote span[lang] { font-size: 23px; line-height: 1.4; }
+  blockquote span[lang] + span { color: var(--soft); font-size: 18px; }
+  blockquote footer { margin-top: 20px; font-size: 16px; color: var(--soft); white-space: pre-wrap; }
+  .note { margin-top: 32px; padding-top: 24px; border-top: 1px solid rgb(233 198 126 / .38); font: 20px/1.9 var(--hand); max-width: 30em; }
+  .note b { font-weight: 500; color: var(--gold); }
+
+  .end { padding-top: 40px; font-size: 15px; color: var(--faint); }
+  .end p a { text-decoration: underline; text-underline-offset: 4px; }
+  .end nav { display: flex; flex-wrap: wrap; gap: 20px 56px; margin-top: 32px; }
+  .end nav a { font: 22px/1.5 var(--hand); color: var(--ink); }
+  .end nav a:hover { color: var(--gold); }
+  .end small { display: block; font: 15px/1.8 var(--ui); color: var(--faint); }
+
+  @media (max-width: 860px) {
+    .lyrics { display: block; }
+    header, .index, .tracks { padding-inline: var(--gutter); }
+    header { min-height: 0; padding-block: 132px 8px; }
+    .index { min-height: 0; }
+    .disc { height: 100vw; top: -72vw; z-index: 3; margin-top: 12px; }
+    .disc::before { content: ''; position: absolute; inset: 0 0 -6vw; background: linear-gradient(var(--bg) 82%, transparent); }
+    canvas { inset: 0; margin: auto; translate: 0; width: 98vw; }
+    .toc ol { columns: 1; }
+    .toc section { grid-template-columns: 56px minmax(0, 1fr); }
+    .toc a { line-height: 40px; }
+    .toc h2 { line-height: 40px; }
+    .tracks { padding-top: 40px; }
+    article { min-height: 0; padding-block: 9vh; scroll-margin-top: 30vw; }
+    blockquote span[lang] { font-size: 21px; }
+    .note { font-size: 19px; }
+  }
+</style>
+
+<script>
+  import { createRecord } from '../scripts/record';
+
+  const { tracks, label } = JSON.parse(document.getElementById('tracks')!.textContent!);
+  const canvas = document.getElementById('record') as HTMLCanvasElement;
+  const tip = document.getElementById('tip') as HTMLOutputElement;
+  const arts = [...document.querySelectorAll<HTMLElement>('article[data-i]')];
+  const links = [...document.querySelectorAll<HTMLElement>('.toc a')];
+  const record = createRecord(canvas, tracks, label);
+  const small = matchMedia('(max-width: 860px)');
+
+  // 读到哪一段，唱针就落在哪条音轨上
+  let now = -1, y = scrollY;
+  function read() {
+    const line = innerHeight * (small.matches ? 0.58 : 0.5);
+    let i = arts.findIndex((a) => a.getBoundingClientRect().bottom > line);
+    if (i < 0) i = arts.length - 1;
+    const box = arts[i].getBoundingClientRect();
+    record.set(i, Math.max(0, Math.min(1, (line - box.top) / box.height)));
+    record.spin(scrollY - y);
+    y = scrollY;
+    if (i !== now) {
+      [arts, links].forEach((set) => { set[now]?.classList.remove('on'); set[i].classList.add('on'); });
+      now = i;
+    }
+  }
+  addEventListener('scroll', read, { passive: true });
+  addEventListener('resize', read);
+  read();
+
+  canvas.addEventListener('pointermove', (e) => {
+    const i = record.at(e);
+    record.hover(i);
+    canvas.style.cursor = i < 0 ? '' : 'pointer';
+    tip.hidden = i < 0 || e.pointerType === 'touch';
+    if (i >= 0) {
+      tip.textContent = tracks[i].title;
+      tip.style.left = `${e.clientX + 16}px`;
+      tip.style.top = `${e.clientY + 18}px`;
+    }
+  });
+  canvas.addEventListener('pointerleave', () => { record.hover(-1); tip.hidden = true; });
+  canvas.addEventListener('click', (e) => { const i = record.at(e); if (i >= 0) arts[i].scrollIntoView(); });
+  links.forEach((a, i) => {
+    a.addEventListener('pointerenter', () => record.hover(i));
+    a.addEventListener('pointerleave', () => record.hover(-1));
+  });
+</script>
