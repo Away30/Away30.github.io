@@ -44,6 +44,10 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 2. `post.py` 做手绘化、光晕、大气边光和灯光闪烁，合成无缝循环视频。
 3. 网页上先画静态图，视频能播了再淡入；视频是黑底，用“剪影垫底 + 加亮叠加”的方式合到星空上。
 
+星球重新生成用 `sh scripts/voyage/render.sh <名字> <临时目录>`；飞船用 `ship.py rear|front 12 24 <目录>` 各渲一组，再用 `shippack.py <目录> img/voyage` 拼成图集。需要 `pip install bpy numpy pillow` 和 ffmpeg。
+
+流量：首屏背景约 0.25 MB 图片，页面稳定后再下载当前星球的视频（每颗 0.9–1.4 MB，首页地球加巨环共 2 MB）。其他星球只预取约 12 KB 的缩略图，鼠标停在栏目上才取大图。
+
 ### 一次点击发生了什么
 
 1. 顶栏高亮立刻切换，旧内容淡出，同时去取目标页的原始 HTML 和星球图。
@@ -96,7 +100,6 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 
 ## 5. 已知问题
 
-- **循环视频还在渲染，这个提交里只有静态图**：星球暂时不转，视频请求会 404，页面自动停在静态图。
 - 星球是来回缓慢转动（正负 6 度，32 秒一个来回），不是一直往一个方向转。整圈自转需要的视频太大。
 - 亮色模式只有标题区能看到星球，正文区仍是原来的浅色底，这是保留原设计。
 - 旧的说说和留言数据存在 LeanCloud，据第三方报道该服务将于 2027-01-12 停止，需要博主自己登录控制台导出。
@@ -107,17 +110,17 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 | 素材 | 来源 |
 |---|---|
 | 全部建筑、飞船、巨环、空间站 | `scripts/voyage/*.py` 程序建模，原创 |
-| 月球、火星、木星、木卫二的明暗底图 | [NASA 3D Resources](https://github.com/nasa/NASA-3D-Resources)，公有领域，只用来做地形起伏和云带 |
+| 月球、火星、木星、木卫二的明暗底图 | [NASA 3D Resources](https://github.com/nasa/NASA-3D-Resources)，NASA 素材一般不受版权保护，使用时遵守其使用指南；这里只用来做地形起伏和云带 |
 | 地球海陆分布 | [three-globe](https://github.com/vasturiano/three-globe) 示例图，MIT |
 | 巨环造型 | 参考博主原有的 `img/bg/top.jpg` 重新建模，没有截取原图 |
 
-没有使用《流浪地球》的剧照、模型或标志。
+页面背景用到的素材只有上面这些。没有使用《流浪地球》的剧照、模型或标志。
 
 ## 7. 下一步
 
 1. 博主看第一阶段的截图和录屏，提修改意见。
 2. 做剩余四颗星。加一颗星的步骤：
-   - 在 `scripts/voyage/` 新建 `<名字>.py`，照 `moon.py` 的结构写；
+   - 在 `scripts/voyage/` 新建 `<名字>.py`，照 `moon.py` 的结构写；`post.py` 开头的 `SC`（画幅宽度、偏移、半径）和 `rim`（大气颜色）各加一行；
    - `sh scripts/voyage/render.sh <名字> <临时目录>`；
    - `js/voyage.js` 的 `STARS` 里给它加 `art: true`；
    - `css/cyberpunk.css` 里把该页的静态底图换成新图。
