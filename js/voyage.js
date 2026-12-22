@@ -26,10 +26,10 @@
     { id: 'pluto',   head: 60, name: '冥王星', path: '/links/',      au: 38.5,   tint: ['20,40,54', '40,34,34'] }
   ];
   // 停泊位、远处小船：[x, y, 大小]，都是占屏幕宽高的比例
-  var PARK = { earth: [.560, .70, .150], moon: [.625, .455, .150], mars: [.925, .190, .130], jupiter: [.930, .200, .130], def: [.80, .40, .15] };
+  var PARK = { earth: [.560, .70, .150], moon: [.930, .175, .125], mars: [.928, .180, .125], jupiter: [.932, .185, .125], def: [.90, .19, .125] }; // 都在星球轮廓外面，船不压在星球正面
   var FLEET = {
     earth: [[.945, .16, .020], [.965, .19, .013], [.545, .20, .015]],
-    moon: [[.94, .14, .024], [.965, .175, .015], [.60, .62, .016]],
+    moon: [[.560, .13, .020], [.582, .160, .013], [.60, .62, .016]],
     mars: [[.600, .15, .020], [.622, .180, .013], [.585, .66, .016]],
     jupiter: [[.60, .16, .020], [.625, .19, .013], [.965, .66, .016]],
     def: [[.93, .16, .022], [.955, .195, .015]]
@@ -120,9 +120,9 @@
   function scaleFor() { return Math.min(window.devicePixelRatio || 1, [1.5, 1, .75, .75][tier]); }
 
   function rng(seed) { return function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; }
-  var rnd = rng(9), sky = [], tube = [], i;
+  var rnd = rng(9), sky = [], field = [], i;
   for (i = 0; i < 520; i += 1) { sky.push([rnd(), rnd(), Math.pow(rnd(), 5), rnd()]); }
-  for (i = 0; i < 720; i += 1) { var a0 = rnd() * TAU, r0 = .12 + Math.pow(rnd(), .7) * 1.5; tube.push([Math.cos(a0) * r0, Math.sin(a0) * r0, rnd(), rnd()]); }
+  for (i = 0; i < 900; i += 1) { field.push([rnd() * 12 - 6, (rnd() * 2 - 1) * 2.4, rnd() * 5.4, rnd()]); } // 跃迁时从身边掠过的星：在镜头周围的一个大盒子里
 
   function sheet(w, h) { var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; }
   function glow(c, x, y, r, col, a) {
@@ -185,35 +185,55 @@
   }
   function vp() { return W >= H ? [W * .5, H * .45] : [W * .5, H * .36]; } // 停靠时的画面中心
   /*
-   * 航行时内容一直在前面，所以飞船和星线走右侧空处，落点随目标页标题区的高度（head，单位 vh）调整。
-   * 返回 [消失点 x, y, 飞船 x, y, 飞船大小]
+   * 航行时内容一直在前面，所以飞船走右侧空处，落点随目标页标题区的高度（head，单位 vh）调整。
+   * 返回 [地平线 y, 跃迁时飞船 x, y, 大小, 到站前飞船 x, y]。到站前船要让到星球轮廓外面，从旁边掠过，不能对着星球冲。
    */
   function laneOf(star) {
-    var h = (star.head - 60) / 40;
-    return W >= H ? [W * mix(.68, .60, h), H * mix(.30, .46, h), W * mix(.73, .62, h), H * mix(.37, .71, h), mix(.36, .50, h) * Math.min(1.25, W / 1440)]
-      : [W * .56, H * .24, W * .62, H * .335, .22 * Math.min(1.25, H / 844)];
+    var k = Math.min(1.25, W / 1440);
+    if (W < H) { k = Math.min(1.25, H / 844); return [H * .25, W * .58, H * .335, .21 * k].concat(star.id === 'earth' ? [W * .40, H * .385] : [W * .72, H * .135]); }
+    return star.head < 100 ? [H * .37, W * .72, H * .35, .32 * k, W * .775, H * .215] : [H * .46, W * .62, H * .70, .42 * k, W * .60, H * .72];
   }
-  // z：镜头离目标的远近，1 = 就位，小于 1 在远处，大于 1 正从身边掠过
-  function starScene(star, z, al, hero, V) {
+  function heroShot(hero, z, al) { // 下一阶段才有自己的星球，先放该页原来的头图
+    var im = hero && got(hero); if (!im || al <= .003) { return; }
+    var k = Math.max(W / im.width, H / im.height) * 1.03 * z, w = im.width * k, h = im.height * k;
+    g.globalAlpha = al * .8; g.drawImage(im, (W - w) / 2, (H - h) / 2, w, h); g.globalAlpha = 1;
+  }
+  // 停靠时的星球。z：读文章时镜头推近一点，平时 = 1
+  function starScene(star, z) {
+    var O = vp(), sway = Math.sin(clock * .21) * 2.2, lift = Math.cos(clock * .17) * 1.6;
+    if (!star.art) { heroShot(hero, z, 1); return; }
+    (star.id === 'earth' ? ['earth', 'ring'] : [star.id]).forEach(function (id) {
+      var p = place(id), k = id === 'earth' ? .5 : 1; body(id, O[0] + (p.x - O[0]) * z + sway * k, O[1] + (p.y - O[1]) * z + lift * k, p.s * z, 1);
+    });
+  }
+
+  // ---------------------------------------------------------------- 航行镜头：按真实的三维位置算
+  /*
+   * 镜头一直陪在飞船旁边。右 = x，朝屏幕里 = z，停靠时星球在正前方距离 1 处，镜头不偏转，画面和待机时完全重合。
+   *   离开：飞船斜着驶离星球（离镜头这边更近），镜头回望，星球在船后越来越小；
+   *   到达：镜头转向前方，下一颗星从前方远处出现、变大，飞船从它旁边切过去，停在一侧。
+   * dir = 1 向右飞（出航），-1 向左飞（返航），整套镜头左右对称。
+   */
+  var RAD = Math.PI / 180, FAR = 16;
+  function lens() { return .62 * Math.max(W, H * .62); }
+  function leave(s) { return FAR * (Math.exp(4.5 * Math.pow(s, 1.25)) - 1) / (Math.exp(4.5) - 1); }     // 驶离多远：越飞越快
+  function reach(v) { return FAR * (Math.exp(5 * Math.pow(1 - v, 1.5)) - 1) / (Math.exp(5) - 1); }       // 还剩多远：越来越慢，最后稳稳停住
+  function course(u) { // [航向（正 = 朝屏幕里）, 镜头偏转]，都按向右飞算，单位度
+    return [-30 + 54 * smooth(.36, .60, u), -28 * smooth(0, .30, u) * (1 - smooth(.36, .60, u)) + 20 * smooth(.40, .60, u) * (1 - smooth(.64, 1, u))];
+  }
+  function eye(px, py, own, dx, dz, yaw, cy) { // 停靠时在 (px, py)、离镜头 own 的东西，挪了 (dx, dz) 之后出现在哪、多大
+    var F = lens(), X = (px - W / 2) / F * own + dx, Z = own + dz, c = Math.cos(yaw), n = Math.sin(yaw), z = X * n + Z * c;
+    return z < .1 ? null : [W / 2 + F * (X * c - Z * n) / z, cy + (py - cy) * own / z, own / z];
+  }
+  function planet(star, dist, dir, sign, yaw, cy, al, pic, near) { // sign：-1 留在身后，1 在前方；near：读文章时推近的倍数，起飞后很快回到 1
     if (al <= .003) { return; }
-    V = V || vp();
-    var sway = Math.sin(clock * .21) * 2.2, lift = Math.cos(clock * .17) * 1.6;
-    if (!star.art) { // 下一阶段才有自己的星球，先放该页原来的头图
-      var im = hero && got(hero);
-      if (im) {
-        var k = Math.max(W / im.width, H / im.height) * (1.03 + .5 * (Math.max(z, .3) - 1)), w = im.width * k, h = im.height * k;
-        g.globalAlpha = al * .8 * smooth(.2, .8, z) * (1 - smooth(1.6, 3, z)); g.drawImage(im, W / 2 - w / 2 + sway, H / 2 - h / 2 + lift, w, h); g.globalAlpha = 1;
-      }
-      return;
-    }
-    if (star.id === 'earth') { // 地球在环里：环离镜头近，放大得更快，镜头从环中间穿过去
-      var e = place('earth'), r = place('ring'), pass = smooth(1, 3.2, z), zr = z < 1 ? z : Math.pow(z, 1.55);
-      body('earth', V[0] + (e.x - V[0]) * z + sway * .5, V[1] + (e.y - V[1]) * z + lift * .5, e.s * z, al);
-      body('ring', V[0] + (r.x - V[0]) * (z < 1 ? z : mix(1, .10, pass)) + sway, V[1] + (r.y - V[1]) * (z < 1 ? z : mix(1, .2, pass)) + lift, r.s * zr, al);
-      return;
-    }
-    var p = place(star.id);
-    body(star.id, V[0] + (p.x - V[0]) * z + sway, V[1] + (p.y - V[1]) * z + lift, p.s * z, al);
+    if (!star.art) { heroShot(pic, 1 + .12 * smooth(0, 3, dist), al * (1 - smooth(.3, 4, dist))); return; }
+    var O = vp(), sway = Math.sin(clock * .21) * 2.2, lift = Math.cos(clock * .17) * 1.6, tilt = (sign < 0 ? 30 : 24) * RAD, dx = sign * dir * dist * Math.cos(tilt), dz = dist * Math.sin(tilt);
+    (star.id === 'earth' ? ['earth', 'ring'] : [star.id]).forEach(function (id) { // 环比地球离镜头近一点，飞的时候有前后错开
+      var p = place(id), q = eye(p.x, p.y, id === 'earth' ? 1.10 : id === 'ring' ? .96 : 1, dx, dz, yaw, cy);
+      var k = id === 'earth' ? .5 : 1; // 和待机时同样的轻微晃动，起飞和到站都接得上
+      if (q) { body(id, O[0] + (q[0] - O[0]) * near + sway * k, O[1] + (q[1] - O[1]) * near + lift * k, p.s * q[2] * near, al); }
+    });
   }
   function drift(k) { // 会动的那一层星星：慢慢漂、偶尔闪
     var dx = clock * 1.1, n = tier ? 70 : 130;
@@ -224,110 +244,128 @@
     g.globalAlpha = 1;
   }
 
-  // ---------------------------------------------------------------- 飞船：两组预渲染姿态，侧面 → 正后方 / 侧面 → 正前方
-  var SHIP = null; // 由 ship.json 填充
+  // ---------------------------------------------------------------- 飞船：绕一圈 60 个朝向的预渲染图
+  // 朝向 face（度）：0 船头向右，正数 = 船头朝屏幕里，-90 = 船头正对镜头，-180 = 船头向左
+  var SHIP = null, FACE = [12, -192], face = FACE[0]; // SHIP 由 ship.json 填充；停靠时船头略朝里
+  var SHEET = DIR + (small ? 'ship-s.webp' : 'ship.webp');
   function loadShip() {
     if (SHIP || !window.fetch) { return Promise.resolve(); }
-    return window.fetch(DIR + 'ship.json').then(function (r) { return r.json(); }).then(function (j) { SHIP = j; return Promise.all([load(DIR + 'ship-rear.webp'), load(DIR + 'ship-front.webp')]); }).catch(function () { });
+    return window.fetch(DIR + 'ship.json').then(function (r) { return r.json(); }).then(function (j) {
+      // 整张图集在后台线程解码一次，再切成小图；不支持的老浏览器用普通图片
+      var im = window.createImageBitmap ? window.fetch(SHEET).then(function (r) { return r.blob(); }).then(function (b) { return window.createImageBitmap(b); }) : load(SHEET);
+      return im.then(function (im) { return im && slice(j, im); });
+    }).catch(function () { });
   }
-  function ship(kind, x, y, s, f, thrust, al) {
-    var im = got(DIR + 'ship-' + kind + '.webp');
-    if (!SHIP || !im || al <= .01) { return; }
-    var n = SHIP.n, j = Math.round(clamp(f, 0, 1) * (n - 1)), m = SHIP[kind][j], w = 720 * s * 2, h = 480 * s * 2, cw = im.width / SHIP.cols, ch = im.height / Math.ceil(n / SHIP.cols);
+  function slice(j, im) { // 拆成 60 张小图再用：每帧都到 1500 万像素的大图里取一格很慢。分批拆，不占住页面
+    var n = j.at.length, cw = im.width / j.cols, ch = im.height / Math.ceil(n / j.cols), cells = [];
+    function done() { j.w = cw; j.h = ch; j.cells = cells; SHIP = j; dirty = true; delete images[SHEET]; if (im.close) { im.close(); } }
+    function next(k) {
+      if (k >= n) { done(); return null; }
+      var jobs = [];
+      for (var i = k; i < Math.min(n, k + 6); i += 1) {
+        var x = (i % j.cols) * cw, y = Math.floor(i / j.cols) * ch;
+        if (window.createImageBitmap) { jobs.push(window.createImageBitmap(im, x, y, cw, ch)); } else { var c = sheet(cw, ch); c.getContext('2d').drawImage(im, x, y, cw, ch, 0, 0, cw, ch); jobs.push(c); }
+      }
+      return Promise.all(jobs).then(function (got6) { cells = cells.concat(got6); return new Promise(function (ok) { setTimeout(ok, 16); }); }).then(function () { return next(k + 6); });
+    }
+    return next(0);
+  }
+  function ship(dirn, x, y, s, thrust, al, roll) {
+    if (!SHIP || al <= .01) { return; }
+    var n = SHIP.at.length, f = clamp((90 - dirn - SHIP.from) / (SHIP.to - SHIP.from), 0, 1) * (n - 1), j = Math.floor(f), t = f - j;
+    var w = 1440 * s, h = w * SHIP.h / SHIP.w, back = Math.sin(dirn * RAD);
     if (x + w < 0 || x - w > W) { return; }
-    g.save(); g.globalAlpha = al; g.globalCompositeOperation = 'lighter';
-    var each = function (fn) { m.noz.forEach(function (q, k) { fn(x + (q[0] - .5) * w, y + (q[1] - .5) * h, x + (m.aft[k][0] - .5) * w, y + (m.aft[k][1] - .5) * h, SHIP.r[k] * h * .075, .88 + .12 * Math.sin(clock * 47 + k * 2.1)); }); };
+    if (t < .04 || t > .96) { j = Math.round(f); t = 0; }
+    var A = SHIP.at[j], B = SHIP.at[Math.min(n - 1, j + 1)];
+    g.save(); g.translate(x, y); if (roll) { g.rotate(roll); } g.globalAlpha = al; g.globalCompositeOperation = 'lighter';
+    var each = function (fn) { // 每个喷口：[喷口 x, y, 尾焰方向上的一点 x, y]
+      SHIP.r.forEach(function (rr, k) {
+        var a = A[k], b = B[k], q = [0, 1, 2, 3].map(function (i) { return (mix(a[i], b[i], t) - .5) * (i % 2 ? h : w); }); fn(q[0], q[1], q[2], q[3], rr * w, .88 + .12 * Math.sin(clock * 47 + k * 2.1));
+      });
+    };
     if (w > 60) {
       each(function (px, py, ex, ey, r, fl) {
-        var dx = ex - px, dy = ey - py, L = Math.hypot(dx, dy) || 1, len = L * (.35 + thrust * 1.7) * fl;
-        if (L < w * .02) { return; }
+        var dx = ex - px, dy = ey - py, L = Math.hypot(dx, dy) || 1, len = L * (.35 + thrust * 1.5) * fl; if (L < w * .02) { return; }
         var ux = dx / L, uy = dy / L, q = g.createLinearGradient(px, py, px + ux * len, py + uy * len);
-        q.addColorStop(0, 'rgba(215,240,255,' + (.75 * thrust + .1) + ')'); q.addColorStop(.16, 'rgba(95,180,255,' + (.55 * thrust + .06) + ')'); q.addColorStop(1, 'rgba(40,90,255,0)'); g.fillStyle = q;
-        [1.5, .8].forEach(function (v) {
+        q.addColorStop(0, 'rgba(215,240,255,' + (.75 * thrust + .08) + ')'); q.addColorStop(.18, 'rgba(95,180,255,' + (.5 * thrust + .05) + ')'); q.addColorStop(1, 'rgba(40,90,255,0)'); g.fillStyle = q;
+        [1.15, .6].forEach(function (v) {
           g.beginPath(); g.moveTo(px - uy * r * v * .8, py + ux * r * v * .8);
-          g.quadraticCurveTo(px + ux * len * .35 - uy * r * v * 1.5, py + uy * len * .35 + ux * r * v * 1.5, px + ux * len, py + uy * len);
-          g.quadraticCurveTo(px + ux * len * .35 + uy * r * v * 1.5, py + uy * len * .35 - ux * r * v * 1.5, px + uy * r * v * .8, py - ux * r * v * .8); g.fill();
+          g.quadraticCurveTo(px + ux * len * .35 - uy * r * v * 1.3, py + uy * len * .35 + ux * r * v * 1.3, px + ux * len, py + uy * len);
+          g.quadraticCurveTo(px + ux * len * .35 + uy * r * v * 1.3, py + uy * len * .35 - ux * r * v * 1.3, px + uy * r * v * .8, py - ux * r * v * .8); g.fill();
         });
       });
     }
-    g.globalCompositeOperation = 'source-over'; g.drawImage(im, (j % SHIP.cols) * cw, Math.floor(j / SHIP.cols) * ch, cw, ch, x - w / 2, y - h / 2, w, h);
-    g.globalCompositeOperation = 'lighter';
-    if (kind === 'rear' || f < .25) {
-      each(function (px, py, ex, ey, r, fl) { glow(g, px, py, r * (2 + thrust * 3.4) * fl, '90,175,255', .28 + .26 * thrust); if (w > 60) { glow(g, px, py, r * (.9 + thrust * .5), '215,240,255', .5 + .3 * thrust); } });
-    }
+    var cell = function (i, a) { g.globalAlpha = al * a; g.drawImage(SHIP.cells[i], -w / 2, -h / 2, w, h); };
+    g.globalCompositeOperation = 'source-over'; cell(j, 1); if (t) { cell(j + 1, t); } // 两个朝向之间叠化，转身就不会一格一格跳
+    var seen = smooth(.02, .45, back); // 从后面才看得到喷口里的光
+    if (seen > .01) { g.globalAlpha = al * seen; g.globalCompositeOperation = 'lighter'; each(function (px, py, ex, ey, r, fl) { glow(g, px, py, r * (1.5 + thrust * 2.6) * fl, '90,175,255', .22 + .28 * thrust); if (w > 60) { glow(g, px, py, r * (.7 + thrust * .5), '215,240,255', .35 + .4 * thrust); } }); }
     g.restore();
   }
   function fleet(star, al) {
     if (al <= .01 || small) { return; }
     (FLEET[star.id] || FLEET.def).forEach(function (q, k) {
       var x = q[0] * W + Math.sin(clock * .05 + k * 2) * W * .012;
-      ship('rear', x, q[1] * H + Math.cos(clock * .07 + k) * 3, q[2] * W / 1440, .1, .25, al * .85);
+      ship(k % 2 ? 20 : 8, x, q[1] * H + Math.cos(clock * .07 + k) * 3, q[2] * W / 1440, .25, al * .85);
     });
   }
   function parkOf(star) {
     var p = PARK[star.id] || PARK.def, u = W >= H ? W / 1440 : W / 620;
-    return W >= H ? [p[0] * W, p[1] * H, p[2] * u] : [W * .20, H * .405, .14 * u];
+    return W >= H ? [p[0] * W, p[1] * H, p[2] * u] : star.id === 'earth' ? [W * .20, H * .405, .14 * u] : [W * .81, H * .115, .125 * u];
   }
 
-  // ---------------------------------------------------------------- 跃迁星线；dir = 1 向外飞，-1 返航时星线往回收
-  var run = 0;
-  function warp(k, V) {
+  // ---------------------------------------------------------------- 跃迁星线：一盒子真实位置的星，被镜头甩在身后
+  var runX = 0, runZ = 0;
+  function wrap(v, lo, size) { return ((v - lo) % size + size) % size + lo; }
+  function warp(k, yaw, tx, tz, cy) { // tx, tz：飞行方向
     if (k <= .01) { return; }
-    var F = Math.max(W, H) * .24, n = [720, 420, 260, 200][tier], len = .012 + .22 * k;
+    var F = lens(), c = Math.cos(yaw), n = Math.sin(yaw), len = .10 + 1.5 * k, N = [900, 520, 320, 240][tier];
     g.save(); g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
-    for (var j = 0; j < n; j += 1) {
-      var t = tube[j], z = 1 - (((t[2] + run) % 1) + 1) % 1, z2 = z + len, a = k * smooth(1, .55, z) * .85;
-      var x = V[0] + t[0] * F / (z + .03), y = V[1] + t[1] * F / (z + .03);
-      if (a < .02 || x < -300 || x > W + 300 || y < -300 || y > H + 300) { continue; }
-      var x2 = V[0] + t[0] * F / (z2 + .03), y2 = V[1] + t[1] * F / (z2 + .03), q = g.createLinearGradient(x2, y2, x, y), c = t[3] < .22 ? '255,150,70' : t[3] < .6 ? '119,225,235' : '205,235,255';
-      q.addColorStop(0, 'rgba(' + c + ',0)'); q.addColorStop(1, 'rgba(' + c + ',' + a + ')');
-      g.strokeStyle = q; g.lineWidth = .7 + 1.9 * (1 - z) * (.5 + t[3]); g.beginPath(); g.moveTo(x2, y2); g.lineTo(x, y); g.stroke();
+    for (var j = 0; j < N; j += 1) {
+      var q = field[j], X = wrap(q[0] - runX, -6, 12), Z = wrap(q[2] - runZ, 0, 5.4), z = X * n + Z * c; if (z < .16) { continue; }
+      var X2 = X + tx * len * .5, Z2 = Z + tz * len * .5, z2 = X2 * n + Z2 * c; if (z2 < .12) { continue; }
+      var x = W / 2 + F * (X * c - Z * n) / z, y = cy + F * q[1] / z, x2 = W / 2 + F * (X2 * c - Z2 * n) / z2, y2 = cy + F * q[1] / z2;
+      if (Math.max(x, x2) < 0 || Math.min(x, x2) > W || Math.max(y, y2) < 0 || Math.min(y, y2) > H) { continue; }
+      var a = k * 1.15 * smooth(.16, .5, z) * smooth(7, 2.4, z) * smooth(6, 4.6, Math.abs(X)), m = q[3] < .22 ? '255,150,70' : q[3] < .6 ? '119,225,235' : '205,235,255', e = g.createLinearGradient(x, y, x2, y2); if (a < .02) { continue; }
+      e.addColorStop(0, 'rgba(' + m + ',0)'); e.addColorStop(1, 'rgba(' + m + ',' + a + ')'); g.strokeStyle = e; g.lineWidth = clamp(1.9 / z, .8, 3.2) * (.6 + .5 * q[3]); g.beginPath(); g.moveTo(x, y); g.lineTo(x2, y2); g.stroke();
     }
-    glow(g, V[0], V[1], Math.max(W, H) * .30, '90,190,210', .24 * k); g.restore();
+    g.restore();
   }
 
   // ---------------------------------------------------------------- 状态与主循环
   var here = 0, hero = null, land = 0, landTo = 0; // land：读文章时镜头推近的程度
+  var calm = 1; // 远处小船的显隐：到站后慢慢出现
   var trip = null, want = null, reading = 0, dip = 0, dipTo = 0, last = 0, frames = 0, spent = 0; // want：排队的下一站；dip：不飞行时换星球用的暗场
 
   function clear(star, al) { g.globalAlpha = al; g.drawImage(backdrop(star), 0, 0, W, H); g.globalAlpha = 1; }
   function idle() {
     var star = STARS[here], z = 1 + .55 * land;
-    clear(star, 1); drift(1 - .5 * land); starScene(star, z, 1, hero); fleet(star, 1 - land);
-    var p = parkOf(star); ship('rear', p[0], p[1] + Math.sin(clock * .8) * 2.5, p[2], 0, .12, 1 - land);
+    clear(star, 1); drift(1 - .5 * land); starScene(star, z); fleet(star, calm * (1 - land));
+    var p = parkOf(star); ship(face, p[0], p[1] + Math.sin(clock * .8) * 2.5, p[2], .12, 1 - land);
   }
   /*
    * 一次航行，u 从 0 到 1：
-   *   0   – .40  起飞：飞船点火，当前星球掠过（返航时是缩小远去）
-   *   .30 – .72  跃迁：星线拉长；跨几颗星时，中间的星球依次从旁边闪过
-   *   .56 – 1    减速：目标星球由远及近，飞船转回侧面靠站
-   * 返航 = 同一段镜头倒着走：换成飞船正面，星线往里收，目标星球从身后滑进画面。
+   *   0   – .46  驶离：飞船点火转向，当前星球在船后越来越小
+   *   .20 – .80  跃迁：星线拉长；镜头从回望转到前望；隔着几颗星时，中间的星球从旁边掠过
+   *   .46 – 1    到达：目标星球从远处迎面变大，飞船减速、转回侧面，停在它旁边
    */
   function fly(t) {
-    var u = t.u, out = t.dir > 0, A = t.from, B = t.to, L = laneOf(B), V = [L[0], L[1]], O = vp();
-    var q0 = t.land0 > .01 ? clamp(land / t.land0, 0, 1) : 0, VA = [mix(V[0], O[0], q0), mix(V[1], O[1], q0)], za = 1 + .55 * land; // 从文章里起飞：先把推近的镜头平滑拉回来
-    var dep = clamp(u / .40, 0, 1), arr = clamp((u - .56) / .42, 0, 1), k = smooth(.24, .42, u) * (1 - smooth(.56, .86, u));
-    var e = 1 - Math.pow(1 - arr, 3.0);
-    clear(A, 1); clear(B, smooth(.3, .7, u)); drift((1 - k) * .9);
-    if (out) {
-      if (arr > 0) { starScene(B, mix(.03, 1, e), smooth(0, .12, arr), t.hero, V); }
-      starScene(A, za * (1 + 4.6 * dep * dep * dep), 1 - smooth(.62, .95, dep), t.heroFrom, VA);
-    } else {
-      starScene(A, za * mix(1, .03, 1 - Math.pow(1 - dep, 2.2)), 1 - smooth(.80, 1, dep), t.heroFrom, VA);
-      if (arr > 0) { starScene(B, 1 + 4.6 * Math.pow(1 - arr, 3), smooth(.02, .34, arr), t.hero, V); }
-    }
-    t.via.forEach(function (s, j) { // 途经的星球
-      var q = (u - .36 - j * (.26 / t.via.length)) / .17; if (q <= 0 || q >= 1) { return; }
-      var im = got(poster(s.id)) || got(thumb(s.id)); if (!im) { return; }
-      var z = out ? .02 + 2.4 * q * q * q : .02 + 2.4 * Math.pow(1 - q, 3), side = j % 2 ? 1 : -1, w = Math.min(W, H) * z, x = V[0] + side * z * W * .52, y = V[1] - z * H * .14;
-      g.globalAlpha = smooth(0, .25, q) * (1 - smooth(.86, 1, q)); g.drawImage(im, x - w / 2, y - w / 2, w, w); g.globalAlpha = 1;
+    var u = t.u, d = t.dir, A = t.from, B = t.to, L = laneOf(B), cy = L[0], c = course(u), yaw = d * c[1] * RAD, k = smooth(.18, .40, u) * (1 - smooth(.56, .84, u));
+    var s = clamp(u / .46, 0, 1), v = clamp((u - .46) / .54, 0, 1);
+    clear(A, 1); clear(B, smooth(.3, .7, u)); drift(1 - k);
+    warp(k, yaw, d * Math.cos(c[0] * RAD), Math.sin(c[0] * RAD), cy);
+    if (v > 0) { planet(B, reach(v), d, 1, yaw, cy, smooth(0, .12, v), t.hero, 1); }
+    t.via.forEach(function (star, j) { // 途经的星球：从前方来，从身后走
+      var q = (u - .33 - j * (.30 / t.via.length)) / .22; if (q <= 0 || q >= 1) { return; }
+      var im = got(poster(star.id)) || got(thumb(star.id)), e = im && eye(W / 2, cy + H * (j % 2 ? .10 : -.10), 1, d * 7 * (1 - 2 * q), 1.6 + j % 2, yaw, cy); if (!e) { return; }
+      var w = Math.min(W, H) * 1.1 * e[2]; g.globalAlpha = smooth(0, .2, q) * (1 - smooth(.8, 1, q)); g.drawImage(im, e[0] - w / 2, e[1] - w / 2, w, w); g.globalAlpha = 1;
     });
-    warp(k, V);
-    var pa = parkOf(A), pb = parkOf(B), go = smooth(.03, .36, u), re = smooth(.66, .97, u), big = L[4], fx = L[2], fy = L[3];
-    var x = mix(mix(pa[0], fx, go), pb[0], re), y = mix(mix(pa[1], fy, go), pb[1], re), s = mix(mix(pa[2], big, Math.pow(go, 1.3)), pb[2], 1 - Math.pow(1 - re, 1.7));
-    var f = smooth(.02, .34, u) * (1 - smooth(.72, .97, u)), th = mix(.12, 1, smooth(.05, .3, u)) * (1 - .85 * smooth(.62, .92, u)), jolt = k * 2.2;
-    ship(out ? 'rear' : 'front', x + Math.sin(clock * 31) * jolt + Math.sin(u * 7) * 12 * k, y + Math.cos(clock * 37) * jolt, s, f, th, 1 - q0 * t.land0 * (1 - go));
-    var fl = Math.exp(-Math.pow((u - .37) / .035, 2)) * .24; if (fl > .01) { g.globalCompositeOperation = 'lighter'; glow(g, V[0], V[1], Math.max(W, H) * .8, '150,225,240', fl); g.globalCompositeOperation = 'source-over'; }
+    fleet(A, calm * (1 - smooth(0, .10, u)));
+    if (s < 1) { planet(A, leave(s), d, -1, yaw, cy, 1 - smooth(.82, 1, s), t.heroFrom, 1 + .55 * land); }
+    var pa = parkOf(A), pb = parkOf(B), go = smooth(.02, .34, u), up = smooth(.40, .62, u), re = smooth(.60, .97, u), big = L[3] * (1 + .10 * go - .30 * up), jolt = k * 1.6;
+    var x = mix(mix(pa[0], mix(L[1], L[4], up), go), pb[0], re), y = mix(mix(pa[1], mix(L[2], L[5], up), go), pb[1], re), z = mix(mix(pa[2], big, go), pb[2], re);
+    var f = mix(c[0] + c[1], FACE[0], smooth(.60, .90, u)); f = mix(t.face, d > 0 ? f : -180 - f, smooth(0, .30, u)); face = f;
+    var th = mix(.12, 1, smooth(.04, .28, u)) * (1 - .86 * smooth(.60, .90, u)), roll = d * (.13 * Math.sin(Math.PI * clamp(u / .42, 0, 1)) - .09 * Math.sin(Math.PI * clamp((u - .5) / .45, 0, 1)));
+    ship(f, x + Math.sin(clock * 31) * jolt, y + Math.cos(clock * 37) * jolt + Math.sin(clock * .8) * 2.5 * Math.max(1 - go, re), z, th, 1 - land, roll);
   }
   function draw() {
     g.setTransform(D, 0, 0, D, 0, 0);
@@ -352,7 +390,7 @@
     var c1 = coverNow() - cover; cover += c1 * Math.min(1, dt * 9); land += (landTo - land) * Math.min(1, dt * 3.2);
     if (still && Math.abs(c1) < .003 && Math.abs(landTo - land) < .004 && !dirty) { return; }
     dirty = false;
-    if (trip) { step(real); }
+    if (trip) { step(real); } else { calm = Math.min(1, calm + dt * .9); }
     var t0 = window.performance.now(); draw(); measure(real, window.performance.now() - t0);
   }
   var dirty = true, dropped = 0;
@@ -369,23 +407,23 @@
   function step(dt) {
     var t = trip, rate = t.rush ? 4 : 1;
     // 目标页或星球图还没到，就停在跃迁段继续飞，不让画面空着
-    if (t.u > .50 && !t.ready && t.wait < 6) { t.wait += dt; } else { t.u = Math.min(1, t.u + dt * rate / t.time); }
-    run += t.dir * dt * (.15 + 1.5 * smooth(.2, .45, t.u) * (1 - .8 * smooth(.6, .9, t.u)));
-    if (t.u >= 1) { trip = null; here = STARS.indexOf(t.to); hero = t.hero; dirty = true; launch(); }
+    if (t.u > .45 && !t.ready && t.wait < 6) { t.wait += dt; } else { t.u = Math.min(1, t.u + dt * rate / t.time); }
+    var c = course(t.u)[0] * RAD, v = dt * (.3 + 6.5 * smooth(.14, .42, t.u) * (1 - .92 * smooth(.56, .88, t.u))); runX += t.dir * Math.cos(c) * v; runZ += Math.sin(c) * v;
+    if (t.u >= 1) { trip = null; calm = 0; face = FACE[t.dir > 0 ? 0 : 1]; here = STARS.indexOf(t.to); hero = t.hero; dirty = true; launch(); }
   }
   function artOf(star, heroP) { // 星球图；还没做的星球用目标页自己的头图
     return Promise.resolve(heroP).then(function (u) { return Promise.resolve(star.art ? fetchStar(star) : u && load(u)).then(function () { return u; }); });
   }
   function aim(t, to, heroP) { // 给一次航行设目标；飞到一半前改主意也走这里
     var from = STARS.indexOf(t.from), lo = Math.min(from, to), hi = Math.max(from, to), star = STARS[to], id = t.aim = (t.aim || 0) + 1;
-    t.to = star; t.dir = to > from ? 1 : -1; t.time = Math.min(2.5, 2.05 + .09 * (hi - lo)); t.ready = false;
+    t.to = star; t.dir = to > from ? 1 : -1; t.time = Math.min(2.5, 2.25 + .05 * (hi - lo)); t.ready = false;
     t.via = STARS.slice(lo + 1, hi).filter(function (s) { return s.art; }); if (to < from) { t.via.reverse(); }
     artOf(star, heroP).then(function (u) { if (t.aim === id) { t.hero = u; t.ready = true; } }, function () { if (t.aim === id) { t.ready = true; } });
   }
   function sailTo(to, heroP) {
     if (trip) {
       if (trip.to === STARS[to]) { want = null; return; }
-      if (trip.u < .5 && to !== STARS.indexOf(trip.from) && (to > STARS.indexOf(trip.from)) === (trip.dir > 0)) { want = null; aim(trip, to, heroP); return; } // 同方向、目标还没露面：直接改道
+      if (trip.u < .44 && to !== STARS.indexOf(trip.from) && (to > STARS.indexOf(trip.from)) === (trip.dir > 0)) { want = null; aim(trip, to, heroP); return; } // 同方向、目标还没露面：直接改道
       trip.rush = true;
     }
     want = { to: to, hero: heroP };
@@ -404,7 +442,7 @@
       return;
     }
     frames = 0; spent = 0; root.classList.add('voyage-flying');
-    trip = { u: 0, wait: 0, from: STARS[here], heroFrom: hero, hero: null, land0: land, rush: false };
+    trip = { u: 0, wait: 0, from: STARS[here], heroFrom: hero, hero: null, face: face, rush: false };
     aim(trip, w.to, w.hero);
   }
   function settle() { // 到站：只留当前星球的动态画面，再悄悄准备下一步要用的小图

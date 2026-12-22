@@ -31,7 +31,7 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 | `js/voyage.js` | 新增。背景动画、飞行动画、站内跳转、航行小字，全部在这里，没有依赖 |
 | `css/cyberpunk.css` | 末尾追加一段“星际航行背景”。前面的原样式没动 |
 | `js/cyberpunk.js` | 加载 `voyage.js`；顶栏高亮拆成可重复调用的 `AwayCyber.mark()` |
-| `img/voyage/` | 新增。星球静态图、循环视频、飞船姿态图集 |
+| `img/voyage/` | 新增。星球静态图、循环视频、飞船 60 个朝向的图集、素材署名 |
 | `scripts/voyage/` | 新增。生成素材的 Blender 脚本和检查脚本，网页不加载 |
 
 ### 为什么没用 WebGL
@@ -44,20 +44,28 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 2. `post.py` 做手绘化、光晕、大气边光和灯光闪烁，合成无缝循环视频。
 3. 网页上先画静态图，视频能播了再淡入；视频是黑底，用“剪影垫底 + 加亮叠加”的方式合到星空上。
 
-星球重新生成用 `sh scripts/voyage/render.sh <名字> <临时目录>`；飞船用 `ship.py rear|front 12 24 <目录>` 各渲一组，再用 `shippack.py <目录> img/voyage` 拼成图集。需要 `pip install bpy numpy pillow` 和 ffmpeg。
+星球重新生成用 `sh scripts/voyage/render.sh <名字> <临时目录>`；飞船先下载 [Pioneer](https://github.com/pioneerspacesim/pioneer) 仓库，再用 `PIONEER=<仓库> python ship.py atlas <目录> 0 1` 渲 60 个朝向，用 `shippack.py <目录> img/voyage` 拼成图集。需要 `pip install bpy numpy pillow` 和 ffmpeg。
 
-流量：首屏背景约 0.25 MB 图片，页面稳定后再下载当前星球的视频（每颗 0.9–1.4 MB，首页地球加巨环共 2 MB）。其他星球只预取约 12 KB 的缩略图，鼠标停在栏目上才取大图。
+流量：首屏背景约 0.25 MB 图片，页面稳定后再下载当前星球的视频（每颗 0.9–1.4 MB，首页地球加巨环共 2 MB）。其他星球只预取约 12 KB 的缩略图，鼠标停在栏目上才取大图。飞船图集电脑 0.6 MB、手机 0.4 MB，也在页面稳定后才下载；到手后切成 60 张小图再画（直接从大图里取会每帧多花约 8 毫秒）。
 
 ### 一次点击发生了什么
 
 **内容和背景各走各的**，这是博主明确要求的：内容一直显示，动画只在背景里。
 
 - **内容**：目标页一到手，旧文字用 0.13 秒淡出，换掉标题区和 `<main>`，新文字淡入。两边都有正文框时，框不消失，只平滑改变高度。换好就能读、能点，不用等飞行结束。
-- **背景**：点击的同时起飞，起飞 → 跃迁 → 减速，约 2.1–2.5 秒，全程只画在画布上。飞船和星线走正文框让出来的右侧空处，位置由 `laneOf()` 按目标页标题区高度算。
+- **背景**：点击的同时起飞，驶离 → 跃迁 → 到达，2.3–2.5 秒，全程只画在画布上。飞船走正文框让出来的右侧空处，位置由 `laneOf()` 按目标页标题区高度算。
 - **换页细节**：`<nav>`、页脚和搜索框一直是同一个；标题、`meta`、地址随之更新，再照 `js/boot.js` 重新初始化目录、灯箱、锚点、复制按钮和懒加载；评论脚本重新执行，百度统计和不蒜子各补记一次。
 - **出错**：任何一步失败，退回普通的整页跳转。
 
-往右飞是出航（飞船背面，星线向外）；往左飞是返航（飞船正面，星线往里收，整段镜头倒着走）。隔着几颗星时，中间已完成的星球会从旁边闪过。飞行途中又点了别的栏目：内容立刻换；背景在飞到一半前直接改道，过了一半就加速到站再飞下一程。按 Esc 可以加速到站。
+**飞行逻辑**（`fly()`，博主要求：不能往星球里飞）。镜头陪在飞船旁边，星球按真实的三维位置投影：
+
+- 驶离：飞船斜着离开，镜头回望，星球在船后从头到尾只会变小；
+- 跃迁：星线拉长，镜头从回望转到前望；
+- 到达：目标从前方远处滑入、变大。飞船让到星球轮廓外，从旁边掠过，转回侧面停在一旁，船头始终错开星球。
+
+栏目顺序就是方向：点右边的栏目向右飞，点左边的向左飞，镜头左右对称；需要掉头时，飞船会先转过身来。隔着几颗星时，中间已完成的星球会从旁边闪过。
+
+飞行途中又点了别的栏目：内容立刻换；背景在目标露面前直接改道，否则加速到站再飞下一程。按 Esc 可以加速到站。
 
 文章页不属于任何栏目：从哪颗星点进去就在哪颗星上“降落”（镜头推近、背景压暗），直接打开文章则落在月球。
 
@@ -111,7 +119,8 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 
 | 素材 | 来源 |
 |---|---|
-| 全部建筑、飞船、巨环、空间站 | `scripts/voyage/*.py` 程序建模，原创 |
+| 全部建筑、巨环、空间站 | `scripts/voyage/*.py` 程序建模，原创 |
+| 飞船 | 开源太空游戏 [Pioneer](https://github.com/pioneerspacesim/pioneer) 的 Malabar 货船，CC BY-SA 3.0。重新上漆打光后渲染，署名见 `img/voyage/CREDITS.txt`；**`ship*.webp` 沿用同一授权，不要删掉署名文件** |
 | 月球、火星、木星、木卫二的明暗底图 | [NASA 3D Resources](https://github.com/nasa/NASA-3D-Resources)，NASA 素材一般不受版权保护，使用时遵守其使用指南；这里只用来做地形起伏和云带 |
 | 地球海陆分布 | [three-globe](https://github.com/vasturiano/three-globe) 示例图，MIT |
 | 巨环造型 | 参考博主原有的 `img/bg/top.jpg` 重新建模，没有截取原图 |
@@ -120,7 +129,7 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 
 ## 7. 下一步
 
-1. 博主看第一阶段的截图和录屏，提修改意见。
+1. 博主看新飞船和新飞行镜头的录屏，提修改意见。
 2. 做剩余四颗星。加一颗星的步骤：
    - 在 `scripts/voyage/` 新建 `<名字>.py`，照 `moon.py` 的结构写；`post.py` 开头的 `SC`（画幅宽度、偏移、半径）和 `rim`（大气颜色）各加一行；
    - `sh scripts/voyage/render.sh <名字> <临时目录>`；
