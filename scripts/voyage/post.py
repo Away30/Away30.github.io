@@ -35,6 +35,8 @@ rng=np.random.default_rng(5); F=4096; amp=rng.choice([.10,.22,.75],F,p=[.60,.30,
 def cells(th): # 每个像素属于哪一格灯（跟着表面转）
     q=np.sqrt(np.clip(1-rr**2,0,1)); lo=np.arctan2(-q,wx/max(SC[2],1))-0; lo=lo+th; la=np.arcsin(np.clip(wz/max(SC[2],1),-1,1)); a=np.floor(lo*70).astype(int); b=np.floor(la*70).astype(int); c=np.where(on,a*7919+b*104729,(xx//9).astype(int)*3571+(yy//9).astype(int)*15485863); return np.abs(c)%F
 N=int(T*FPS); n=len(poses); D2R=np.pi/180
+def tone(o): # 高光压缩：按最亮通道整体缩，色相不变，暖灯不会溢成柠檬黄
+    m=np.maximum(o.max(-1,keepdims=True),1e-4); return .7*np.clip(o*np.where(m>.8,.8+.2*np.tanh((m-.8)/.45),m)/m,0,1)+.3*np.clip(o,0,1)
 def frame(i,poster=False):
     t=i/N
     if name=='ring': f=t*n; a,b=int(f)%n,(int(f)+1)%n; k=f-int(f); th=0
@@ -42,7 +44,7 @@ def frame(i,poster=False):
     mix=lambda j:P[a][j].astype('f')*(1-k)+P[b][j].astype('f')*k
     id=cells(th*D2R*(.8 if name=='jupiter' else 1)); tw=1+amp*np.sin(2*np.pi*cyc*t+ph); m=tw[id][...,None]; fl=(1+.10*np.sin(2*np.pi*37*t+ph)+.07*np.sin(2*np.pi*61*t+ph*3))[id//64*64%F][...,None]
     o=mix(0); w=mix(1); c=mix(2); o=o+w*(m-1)*.9+c*(fl-1)+mix(3)*(.97+.03*np.sin(2*np.pi*9*t))
-    return np.clip(o+atm,0,1)
+    return tone(np.clip(o+atm,0,None))
 def dither(o,i): r=np.random.default_rng(i); return (np.clip(o+(r.random(o.shape[:2]).astype('f')[...,None]-.5)*1.3/255,0,1)*255+.5).astype('uint8')
 o=frame(0); al=np.asarray(Image.open(f'{SRC}/a.png').convert('RGBA'),'f')[...,3:]/255; Image.fromarray(dither(o,0)).save(f'{OUT}/{name}_still.png'); 
 A=np.clip(al+(1-al)*np.clip(o.max(-1,keepdims=True)*1.02,0,1),0,1); rgb=np.where(A>1e-3,o/np.maximum(A,1e-3),0); im=Image.fromarray((np.clip(np.concatenate([rgb,A],-1),0,1)*255+.5).astype('uint8')); im.save(f'{OUT}/{name}.webp',quality=84,method=6,alpha_quality=80); im.resize((240,240),Image.LANCZOS).save(f'{OUT}/{name}-s.webp',quality=70,method=6)
