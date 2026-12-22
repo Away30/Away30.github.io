@@ -1,0 +1,78 @@
+---
+import '../styles/global.css';
+import { site, nav } from '../data/site';
+interface Props { title: string; description?: string; path: string; accent?: string }
+const { title, description = site.description, path, accent } = Astro.props;
+---
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#07090c" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:site_name" content={site.title} />
+    <meta property="og:description" content={description} />
+    <link rel="canonical" href={new URL(path, Astro.site)} />
+    <link rel="icon" href="/img/favicon.png" />
+    <link rel="stylesheet" href="/fonts/wenkai.css" />
+  </head>
+  <body style={accent && `--accent:${accent}`}>
+    <a class="skip" href="#main">跳到正文</a>
+    <canvas id="stars" aria-hidden="true"></canvas>
+    <nav class="nav" aria-label="栏目">
+      <a class="brand" href="/">{site.name}</a>
+      <ul>
+        {nav.map((n) => <li><a href={n.href} aria-current={n.href === path ? 'page' : undefined}>{n.label}</a></li>)}
+      </ul>
+    </nav>
+    <slot />
+    <footer class="foot">
+      <p id="alive">🚀此博客已生存 <span></span></p>
+      <p>Copyright © 2022 <a href="/">Away‘s space</a></p>
+      <p class="draft">这是改版样稿，只有首页和《歌词集》是新的，其他链接会打开现有页面。</p>
+    </footer>
+  </body>
+</html>
+
+<style is:global>
+  #stars { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; }
+</style>
+
+<script>
+  import { LAUNCH } from '../lib/voyage';
+
+  // 固定的星空底图：只画一次，尺寸变化时重画
+  const canvas = document.getElementById('stars') as HTMLCanvasElement;
+  const paint = () => {
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    const w = (canvas.width = innerWidth * dpr), h = (canvas.height = innerHeight * dpr);
+    const g = canvas.getContext('2d')!;
+    let s = 30;
+    const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    const n = Math.round((innerWidth * innerHeight) / 9000);
+    for (let i = 0; i < n; i++) {
+      const m = rnd() ** 5;
+      g.fillStyle = `hsl(${rnd() < 0.5 ? 32 : 210} 60% 82% / ${0.08 + 0.42 * m})`;
+      g.beginPath();
+      g.arc(rnd() * w, rnd() * h, (0.45 + 0.8 * m) * dpr, 0, 7);
+      g.fill();
+    }
+  };
+  let pw = 0;
+  const onSize = () => { if (innerWidth !== pw) { pw = innerWidth; paint(); } };
+  addEventListener('resize', onSize);
+  onSize();
+
+  const out = document.querySelector('#alive span')!;
+  const two = (n: number) => String(n).padStart(2, '0');
+  const tick = () => {
+    const s = Math.floor((Date.now() - LAUNCH) / 1000);
+    out.textContent = `${Math.floor(s / 86400)} 天 ${two(Math.floor(s / 3600) % 24)} 小时 ${two(Math.floor(s / 60) % 60)} 分 ${two(s % 60)} 秒`;
+  };
+  tick();
+  setInterval(tick, 1000);
+</script>

@@ -1,0 +1,64 @@
+---
+import Base from '../components/Base.astro';
+import Voyage from '../components/Voyage.astro';
+import Diagram from '../components/Diagram.astro';
+import posts from '../data/posts.json';
+import { site, OLD } from '../data/site';
+import { dayOf, flownAU, viewAt } from '../lib/voyage';
+
+const ready = (url: string) => url.includes('歌词集');
+const list = posts.map((p) => {
+  const day = dayOf(new Date(p.date.replace(' ', 'T')).getTime());
+  return { ...p, au: flownAU(day), href: ready(p.url) ? p.url : OLD + p.url };
+});
+---
+<Base title={site.title} path="/" accent={viewAt(dayOf(Date.now())).body.accent}>
+  <Voyage />
+  <main id="main">
+    <ol class="posts" id="posts">
+      {list.map((p) => (
+        <li>
+          <article>
+            <a class="art" href={p.href} tabindex="-1" aria-hidden="true"><Diagram url={p.url} /></a>
+            <div class="body">
+              <h2><a href={p.href}>{p.title}</a></h2>
+              <p class="excerpt">{p.excerpt}</p>
+            </div>
+            <div class="meta">
+              <p>{p.pinned && <span class="pin">置顶</span>}<time datetime={p.date}>{p.date.slice(0, 10)}</time></p>
+              <p>写于 {p.au.toFixed(p.au < 1 ? 2 : 1)} 天文单位外</p>
+              <p><a href={`${OLD}/categories/${p.category}/`}>{p.category}</a></p>
+              <p class="tags">{p.tags.map((t) => <a href={`${OLD}/tags/${t}/`}>{t}</a>)}</p>
+            </div>
+          </article>
+        </li>
+      ))}
+    </ol>
+  </main>
+</Base>
+
+<style>
+  main { padding: clamp(40px, 7vw, 110px) var(--gutter) 0; }
+  .posts { max-width: 1320px; margin-inline: auto; scroll-margin-top: 24px; }
+  li + li article { border-top: 1px solid var(--line); }
+  article {
+    display: grid;
+    grid-template-columns: clamp(130px, 17vw, 230px) minmax(0, 1fr) 176px;
+    gap: clamp(24px, 4.5vw, 72px);
+    align-items: center;
+    padding-block: clamp(30px, 3.6vw, 54px);
+  }
+  .art { display: block; color: var(--soft); transition: color .3s; }
+  .art :global(svg) { display: block; width: 100%; font-family: var(--ui); }
+  article:hover .art { color: var(--accent); }
+  h2 { font-size: clamp(28px, 3.2vw, 46px); line-height: 1.2; }
+  .excerpt { margin-top: 14px; color: var(--soft); max-width: 40em; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .meta { font-size: 15px; line-height: 1.9; color: var(--soft); font-variant-numeric: tabular-nums; }
+  .meta a:hover { color: var(--accent); }
+  .pin { margin-right: 10px; color: var(--accent); }
+  .tags { display: flex; flex-wrap: wrap; gap: 0 14px; color: var(--faint); }
+  @media (max-width: 860px) {
+    article { grid-template-columns: 96px minmax(0, 1fr); gap: 14px 20px; align-items: start; }
+    .meta { grid-column: 2; display: flex; flex-wrap: wrap; gap: 0 14px; }
+  }
+</style>

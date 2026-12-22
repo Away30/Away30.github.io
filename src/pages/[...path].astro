@@ -1,0 +1,15 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../components/Base.astro';
+import Lyrics from '../components/Lyrics.astro';
+import { site } from '../data/site';
+
+export async function getStaticPaths() {
+  const posts = await getCollection('posts');
+  return posts.map((post) => ({ params: { path: post.data.url.slice(1, -1) }, props: { post } }));
+}
+const { post } = Astro.props;
+---
+<Base title={`${post.data.title} - ${site.title}`} path={post.data.url} accent="#e9c67e">
+  <Lyrics post={post} />
+</Base>
