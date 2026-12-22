@@ -1,0 +1,10 @@
+ship.webp、ship-s.webp
+
+飞船模型来自开源太空游戏 Pioneer（https://github.com/pioneerspacesim/pioneer）的 Malabar 货船，
+作者为 Pioneer 开发者（名单见该仓库 AUTHORS.txt），授权 CC BY-SA 3.0。
+改动：重新上漆、打光、加发动机内芯，去掉起落架和贴花，渲染成 60 个朝向的图片。
+这两张图片同样按 CC BY-SA 3.0 授权：https://creativecommons.org/licenses/by-sa/3.0/
+
+Ship model: "Malabar" by the Pioneer Space Sim developers, CC BY-SA 3.0.
+Changes: repainted, relit, engine cores added, landing gear and decals removed, rendered to 60 headings.
+These two images are licensed under CC BY-SA 3.0.
