@@ -1,0 +1,65 @@
+---
+// 航线：从月球到冥王星七站，每站是一个栏目；地球停在今天飞到的位置。
+import posts from '../data/posts.json';
+import { STATIONS, xOf } from '../lib/stations';
+import { dayOf } from '../lib/voyage';
+interface Props { here?: string; drive?: boolean }
+const { here, drive } = Astro.props;
+const today = dayOf(Date.now());
+const dayOfPost = (d: string) => dayOf(new Date(d.replace(' ', 'T')).getTime());
+---
+<nav class="route" aria-label="航线" style={`--now:${xOf(today).toFixed(4)}`}>
+  <div class="rail">
+    <i class="line"></i><i class="done"></i>
+    <ul class="wrote" aria-hidden="true">
+      {posts.map((p) => <li style={`--x:${xOf(dayOfPost(p.date)).toFixed(4)}`} data-day={dayOfPost(p.date).toFixed(1)}></li>)}
+    </ul>
+    <ol>
+      {STATIONS.map((s, i) => (
+        <li style={`--x:${(i / (STATIONS.length - 1)).toFixed(4)};--c:${s.accent}`} class:list={{ ahead: s.day > today }} data-day={s.day.toFixed(1)}>
+          <a href={s.path} aria-current={s.id === here ? 'page' : undefined}><i></i><b>{s.name}</b><span>{s.section}</span></a>
+        </li>
+      ))}
+    </ol>
+    {drive
+      ? <><span class="earth" aria-hidden="true">地球</span><input id="day" type="range" min="0" max="1" step="0.0005" value={xOf(today).toFixed(4)} aria-label="拖动地球，看它在别的日子飞到了哪里" /></>
+      : <a class="earth link" href="/"><i></i>地球，首页</a>}
+  </div>
+</nav>
+
+<style>
+  .route { padding: 0 var(--gutter) 26px; }
+  .rail { position: relative; height: 118px; margin-right: clamp(38px, 5vw, 76px); }
+  .rail > i { position: absolute; left: 0; top: 46px; height: 2px; }
+  .line { width: 100%; background: repeating-linear-gradient(90deg, rgb(236 234 228 / .5) 0 2px, transparent 2px 9px); }
+  .done { width: calc(var(--now) * 100%); background: var(--ink); }
+  ol li, .wrote li { position: absolute; left: calc(var(--x) * 100%); top: 0; }
+  .wrote li { top: 34px; width: 1px; height: 8px; background: var(--soft); }
+  ol a { position: relative; display: block; margin-left: -8px; padding: 66px 14px 0 0; white-space: nowrap; line-height: 1.35; }
+  ol i { position: absolute; left: 0; top: 38px; width: 17px; height: 17px; border-radius: 50%; background: var(--c); border: 2px solid var(--c); box-shadow: 0 0 0 4px rgb(5 9 12 / .55); transition: box-shadow .25s; }
+  .ahead i { background: #05090c; }
+  b { display: block; font: 400 19px/1.35 var(--ui); }
+  ol span { font-size: 16px; color: var(--soft); }
+  ol a:hover i, ol a:focus-visible i { box-shadow: 0 0 0 4px rgb(5 9 12 / .9), 0 0 0 6px var(--c), 0 0 26px var(--c); }
+  ol a:hover b, ol a:hover span { color: var(--c); }
+  [aria-current] i { box-shadow: 0 0 0 4px rgb(5 9 12 / .9), 0 0 0 6px var(--c); }
+  [aria-current] b, [aria-current] span { color: var(--c); }
+  .earth { position: absolute; z-index: 1; left: calc(var(--now) * 100%); top: 0; translate: -50%; font-size: 16px; line-height: 24px; white-space: nowrap; }
+  .earth.link { padding-bottom: 38px; }
+  .earth i { position: absolute; left: 50%; top: 35px; width: 24px; height: 24px; margin-left: -12px; border-radius: 50%; background: radial-gradient(circle at 34% 34%, #f2f9ff 0 14%, #5da8ff 34%, #1d5fc4 78%); box-shadow: 0 0 16px rgb(90 165 255 / .8); }
+  input { position: absolute; z-index: 2; left: -14px; top: 33px; width: calc(100% + 28px); height: 28px; margin: 0; appearance: none; background: none; cursor: grab; pointer-events: none; }
+  input:active { cursor: grabbing; }
+  input::-webkit-slider-runnable-track { height: 28px; }
+  input::-webkit-slider-thumb { appearance: none; pointer-events: auto; width: 28px; height: 28px; border-radius: 50%; border: 0; background: radial-gradient(circle at 34% 34%, #f2f9ff 0 14%, #5da8ff 34%, #1d5fc4 78%); box-shadow: 0 0 0 4px rgb(5 9 12 / .6), 0 0 22px rgb(90 165 255 / .95); }
+  input::-moz-range-track { background: none; }
+  input::-moz-range-thumb { pointer-events: auto; width: 28px; height: 28px; border-radius: 50%; border: 0; background: radial-gradient(circle at 34% 34%, #f2f9ff 0 14%, #5da8ff 34%, #1d5fc4 78%); box-shadow: 0 0 0 4px rgb(5 9 12 / .6), 0 0 22px rgb(90 165 255 / .95); }
+  @media (max-width: 860px) {
+    .route { padding-bottom: 14px; }
+    .rail { height: 104px; margin-right: 34px; }
+    ol a { padding: 62px 2px 0 0; margin-left: -6px; }
+    ol i { width: 13px; height: 13px; top: 40px; }
+    b { font-size: 14px; }
+    ol span { font-size: 13px; }
+    .earth { font-size: 14px; }
+  }
+</style>

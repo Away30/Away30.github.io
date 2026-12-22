@@ -1,0 +1,22 @@
+---
+// 航行日志：数字由脚本按当天日期填写，构建时先给一份
+import { STATIONS, passed, nextStation } from '../lib/stations';
+import { dayOf, flownAU } from '../lib/voyage';
+const d = dayOf(Date.now());
+---
+<p class="log">
+  <span>启航第 <b data-log="day">{Math.floor(d)}</b> 天</span>
+  <span>已航行 <b data-log="au">{flownAU(d).toFixed(1)}</b> 天文单位</span>
+  <span>已飞越 <b data-log="n">{passed(d).length}</b> 颗行星，<span data-log="next">下一站{nextStation(d)?.name ?? STATIONS.at(-1)!.name}</span></span>
+</p>
+
+<style>
+  .log { text-align: right; font-size: 18px; line-height: 1.75; color: var(--soft); font-variant-numeric: tabular-nums; text-shadow: 0 0 12px #05090c, 0 1px 3px #05090c; }
+  .log > span { display: block; }
+  b { font-weight: 500; color: var(--ink); }
+  @media (max-width: 860px) {
+    .log { text-align: left; font-size: 14px; }
+    .log > span { display: inline; }
+    .log > span + span::before { content: '，'; margin-left: -2px; }
+  }
+</style>

@@ -12,7 +12,7 @@ const posts = defineCollection({
     category: z.string(),
     tags: z.array(z.string()).default([]),
     url: z.string().startsWith('/').endsWith('/'),
-    layout: z.enum(['post', 'lyrics']).default('post'),
+    layout: z.enum(['post', 'lyrics', 'films']).default('post'),
   }),
 });
 
