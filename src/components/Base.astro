@@ -1,40 +1,25 @@
 ---
-import '../styles/global.css';
+// 普通阅读页的外壳：静止的星空，不带飞行画面
+import Head from './Head.astro';
+import Foot from './Foot.astro';
 import { site, nav } from '../data/site';
 interface Props { title: string; description?: string; path: string; accent?: string }
-const { title, description = site.description, path, accent } = Astro.props;
+const { title, description, path, accent } = Astro.props;
 ---
 <!doctype html>
 <html lang="zh-CN">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{title}</title>
-    <meta name="description" content={description} />
-    <meta name="theme-color" content="#07090c" />
-    <meta property="og:type" content="website" />
-    <meta property="og:title" content={title} />
-    <meta property="og:site_name" content={site.title} />
-    <meta property="og:description" content={description} />
-    <link rel="canonical" href={new URL(path, Astro.site)} />
-    <link rel="icon" href="/img/favicon.png" />
-    <link rel="stylesheet" href="/fonts/wenkai.css" />
-  </head>
+  <head><Head {title} {description} {path} /></head>
   <body style={accent && `--accent:${accent}`}>
     <a class="skip" href="#main">跳到正文</a>
     <canvas id="stars" aria-hidden="true"></canvas>
     <nav class="nav" aria-label="栏目">
       <a class="brand" href="/">{site.name}</a>
       <ul>
-        {nav.map((n) => <li><a href={n.href} aria-current={n.href === path ? 'page' : undefined}>{n.label}</a></li>)}
+        {nav.map((n) => <li style={`--c:${n.accent}`}><a href={n.href}>{n.label}<small>{n.name}</small></a></li>)}
       </ul>
     </nav>
     <slot />
-    <footer class="foot">
-      <p id="alive">🚀此博客已生存 <span></span></p>
-      <p>Copyright © 2022 <a href="/">Away‘s space</a></p>
-      <p class="draft">这是改版样稿，只有首页和《歌词集》是新的，其他链接会打开现有页面。</p>
-    </footer>
+    <Foot />
   </body>
 </html>
 
@@ -67,7 +52,7 @@ const { title, description = site.description, path, accent } = Astro.props;
   addEventListener('resize', onSize);
   onSize();
 
-  const out = document.querySelector('#alive span')!;
+  const out = document.querySelector('.alive span')!;
   const two = (n: number) => String(n).padStart(2, '0');
   const tick = () => {
     const s = Math.floor((Date.now() - LAUNCH) / 1000);

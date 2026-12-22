@@ -49,5 +49,33 @@ console.log('歌词集');
   same('旧锚点仍可用', ids.join(), ids.filter((i) => has.has(i)).join());
 }
 
+console.log('电影票根博物馆');
+{
+  const path = '2023/01/23/电影票根博物馆/index.html';
+  const was = await readFile(path, 'utf8'), now = await readFile(`dist/${path}`, 'utf8');
+  const body = was.match(/<div class="markdown-body">([\s\S]*?)<\/div>\s*<hr>/)[1];
+  const films = now.match(/<div class="films"[^>]*>([\s\S]*?)<div class="end"/)[1];
+  same('正文（片名、感想、观影日期）', text(body), text(films));
+  const file = (s) => decodeURIComponent(s).split('/').at(-1);
+  const old = all(body, /<img src="([^"]+)"/g).map(file).map((f) => f.replace(/\.\w+$/, ''));
+  const cur = all(films, /<img src="([^"]+)"/g).map(file).map((f) => f.replace(/\.[^.]+\.webp$/, ''));
+  same('照片数量和顺序', old.join('|'), cur.join('|'));
+  same('标题', text(was.match(/<h1 style="display: none">([\s\S]*?)<\/h1>/)[1]), text(now.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)[1]));
+  same('更新时间', text(was.match(/<p class="note note-info">([\s\S]*?)<\/p>/)[1]), text(now.match(/<span[^>]*>(本文最后更新于[\s\S]*?)<\/span>/)[1]));
+  same('版权说明', text(was.match(/<p class="note note-warning">([\s\S]*?)<\/p>/)[1]), text(now.match(/<div class="end"[^>]*>\s*<p[^>]*>([\s\S]*?)<\/p>/)[1]));
+  const ids = attrs(body, /<h2 id="([^"]+)"/g), has = new Set(attrs(now, / id="([^"]+)"/g));
+  same('旧锚点仍可用', ids.join(), ids.filter((i) => has.has(i)).join());
+}
+
+console.log('分类');
+{
+  const was = await readFile('categories/index.html', 'utf8'), now = await readFile('dist/categories/index.html', 'utf8');
+  const old = [...was.matchAll(/<div class="category row">([\s\S]*?)<\/a>\s*<a[^>]*category-count[\s\S]*?<span>(\d+)<\/span>([\s\S]*?)<\/div>\s*<\/div>/g)]
+    .map((m) => [text(m[1]), m[2], ...all(m[3], /<span class="category-post">([\s\S]*?)<\/span>/g).map(text)].join('|'));
+  const cur = [...now.matchAll(/<details[^>]*>([\s\S]*?)<\/details>/g)]
+    .map((m) => [text(m[1].match(/<h2[^>]*>([\s\S]*?)<\/h2>/)[1]), m[1].match(/<span[^>]*>(\d+) 篇/)[1], ...all(m[1], /<a [^>]*>([\s\S]*?)<time/g).map(text)].join('|'));
+  same('分类、篇数、文章顺序', old.join(' / '), cur.join(' / '));
+}
+
 console.log(failed ? `\n${failed} 处不一致` : '\n全部一致');
 process.exit(failed ? 1 : 0);

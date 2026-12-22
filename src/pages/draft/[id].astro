@@ -1,0 +1,29 @@
+---
+// 还没动工的星球：先停在轨道上，指给大家现有的页面
+import Shell from '../../components/Shell.astro';
+import Route from '../../components/Route.astro';
+import Log from '../../components/Log.astro';
+import { site, OLD } from '../../data/site';
+import { STATIONS, oldPath, type Station } from '../../lib/stations';
+import { dateAt, dayOf } from '../../lib/voyage';
+
+export const getStaticPaths = () => STATIONS.filter((s) => !s.built).map((s) => ({ params: { id: s.id }, props: { s } }));
+const { s } = Astro.props as { s: Station };
+const when = s.id === 'moon' ? '2022 年 1 月 19 日从这里启航' : `${s.day > dayOf(Date.now()) ? '预计 ' : ''}${dateAt(s.day)}飞越`;
+---
+<Shell title={`${s.section} - ${site.title}`} path={s.path} accent={s.accent} scene="orbit" station={s.id} name={s.name} au={s.au} draft>
+  <main id="main" class="stage">
+    <div class="words">
+      <h1>{s.name}</h1>
+      <p class="where">{s.section}<span>{when}</span></p>
+      <p class="soon">这颗星还没有开工。<a href={OLD + oldPath(s.id)}>先看现有的{s.section}页面</a></p>
+    </div>
+    <div class="side"><Log /></div>
+    <Route here={s.id} />
+  </main>
+</Shell>
+
+<style>
+  .soon { margin-top: 14px; font-size: 18px; color: var(--soft); }
+  .soon a { color: var(--ink); text-decoration: underline; text-underline-offset: 6px; text-decoration-color: var(--accent); }
+</style>

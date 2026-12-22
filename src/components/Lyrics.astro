@@ -3,7 +3,7 @@ import type { CollectionEntry } from 'astro:content';
 import { parseLyrics } from '../lib/lyrics';
 import { ymd, updatedText } from '../lib/dates';
 import posts from '../data/posts.json';
-import { OLD } from '../data/site';
+import { OLD, hrefOf } from '../data/site';
 interface Props { post: CollectionEntry<'posts'> }
 const { post } = Astro.props;
 const { title, category, tags, url, date, updated } = post.data;
@@ -44,7 +44,7 @@ const data = album.tracks.map((t) => ({
     </nav>
     <p class="meta">
       <time datetime={ymd(date)}>{ymd(date)}</time>
-      <a href={`${OLD}/categories/${category}/`}>{category}</a>
+      <a href={`/categories/#${category}`}>{category}</a>
       {tags.map((t) => <a href={`${OLD}/tags/${t}/`}>{t}</a>)}
       {updated && <span>{updatedText(updated)}</span>}
     </p>
@@ -70,8 +70,8 @@ const data = album.tracks.map((t) => ({
     <div class="end">
       <p>本博客所有文章除特别声明外，均采用 <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.zh" rel="nofollow noopener">CC BY-SA 4.0 协议</a> ，转载请注明出处！</p>
       <nav aria-label="相邻文章">
-        {newer && <a href={OLD + newer.url}><small>上一篇</small>{newer.title}</a>}
-        {older && <a href={OLD + older.url}><small>下一篇</small>{older.title}</a>}
+        {newer && <a href={hrefOf(newer.url)}><small>上一篇</small>{newer.title}</a>}
+        {older && <a href={hrefOf(older.url)}><small>下一篇</small>{older.title}</a>}
       </nav>
     </div>
   </div>

@@ -2,6 +2,7 @@
 import { getCollection } from 'astro:content';
 import Base from '../components/Base.astro';
 import Lyrics from '../components/Lyrics.astro';
+import Films from '../components/Films.astro';
 import { site } from '../data/site';
 
 export async function getStaticPaths() {
@@ -9,7 +10,8 @@ export async function getStaticPaths() {
   return posts.map((post) => ({ params: { path: post.data.url.slice(1, -1) }, props: { post } }));
 }
 const { post } = Astro.props;
+const title = `${post.data.title} - ${site.title}`;
 ---
-<Base title={`${post.data.title} - ${site.title}`} path={post.data.url} accent="#e9c67e">
-  <Lyrics post={post} />
-</Base>
+{post.data.layout === 'films'
+  ? <Films {post} {title} />
+  : <Base {title} path={post.data.url} accent="#e9c67e"><Lyrics post={post} /></Base>}

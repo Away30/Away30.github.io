@@ -1,7 +1,6 @@
 // 把博客当成一艘探测器：建站那天从地球轨道出发，以旅行者 1 号的速度径直向外飞。
 export const LAUNCH = new Date(2022, 0, 19).getTime(); // 与旧站页脚的建站时间一致
 export const DAY = 86400000;
-export const END_DAY = 3680; // 航线画到"十年后"再多一点
 
 const KM_PER_S = 17;
 const KM_PER_AU = 149597870.7;
@@ -29,6 +28,10 @@ const apparent = (b: Body, x: number) => (x / (1 + (x / 0.47) ** 6) ** (1 / 6)) 
 
 export const dayOf = (ms: number) => (ms - LAUNCH) / DAY;
 export const flownAU = (day: number) => day * AU_PER_DAY;
+export const dateAt = (day: number) => {
+  const d = new Date(LAUNCH + day * DAY);
+  return `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日`;
+};
 
 export type View = {
   body: Body; radius: number; phase: number; x: number; y: number; alpha: number; passed: boolean;
@@ -62,6 +65,3 @@ export function viewAt(day: number): View {
     alpha: Math.min(1, (1 - v) / 0.06),
   };
 }
-
-// 下一颗要经过的行星
-export const nextBody = (day: number) => BODIES.find((b) => b.day > day) ?? null;

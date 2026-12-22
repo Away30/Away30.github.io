@@ -1,9 +1,12 @@
-// 舷窗外的一切都在这个片元着色器里：星空、行星表面、大气、行星环与互相投下的影子。
-export const FRAG = /* glsl */ `
+// 天空：星空、跃迁时的星光拉丝、行星（真实贴图，没加载完时用程序纹理顶上）、大气、行星环与互相投下的影子。
+export const SKY = /* glsl */ `#version 300 es
 precision highp float;
+out vec4 frag;
 uniform vec2 uRes;
 uniform float uTime, uKind, uRadius, uPhase, uAlpha;
-uniform vec2 uCenter, uLook;
+uniform vec2 uCenter, uLook, uVan;
+uniform float uTexOn, uSpin, uWarp, uWarpT;
+uniform sampler2D uTex;
 
 float hash(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
 float hash2(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -41,7 +44,31 @@ vec3 sky(vec2 p){
   float dust=fbm(vec3(q*2.2,1.7)),lane=fbm(vec3(q*vec2(3.2,7.),9.));
   vec3 c=vec3(.0011,.0015,.0024);
   c+=band*dust*dust*dust*vec3(.050,.046,.050)*smoothstep(.70,.36,lane);
+  // 原站背景的青黑色雾
+  float mistA=fbm(vec3(q*.9+3.,4.2));
+  c+=vec3(.0030,.0110,.0130)*smoothstep(.34,.74,mistA)+vec3(.0030,.0013,.0006)*smoothstep(.58,.84,fbm(vec3(q*1.4-5.,7.)));
   return c+stars(p+uTime*vec2(.0005,.0002));
+}
+
+// ---- 跃迁：星光从灭点向外拉成线 ----
+vec3 streaks(vec2 p){
+  float a=atan(p.y,p.x)/6.2831853,r=length(p)+1e-4,px=1./min(uRes.x,uRes.y);
+  vec3 c=vec3(0);
+  for(int i=0;i<4;i++){
+    float n=70.+float(i)*53.,x=a*n+float(i)*.37,id=mod(floor(x),n),h=hash2(vec2(id,float(i)*7.+3.)),h2=hash2(vec2(id+9.,float(i)*3.));
+    float z=1.-fract(h*17.+uWarpT*(.5+.7*h2));
+    float R=(.03+.16*h2)/(z+.02),len=R*(.04+.62*uWarp)*(.4+.6*h);
+    float w=abs(fract(x)-.5)/n*6.2831853*r/(px*(.7+R*1.1));
+    float b=smoothstep(R-len,R,r)*smoothstep(R+px*2.,R,r)*exp(-w*w)*smoothstep(1.,.75,z);
+    c+=b*mix(vec3(.55,.75,1.),vec3(1.,.93,.85),h2*h2)*(.4+.9*h);
+  }
+  return c;
+}
+vec2 lonlat(vec3 m,float spin){return vec2(atan(m.x,m.z)/6.2831853+spin,.5-asin(clamp(m.y,-1.,1.))/3.14159265);}
+vec3 mapTex(vec2 uv){ // 取连续的那一侧求导，避开经度接缝
+  float a=fract(uv.x),b=fract(uv.x+.5)-.5;
+  uv.x=fwidth(a)<fwidth(b)+.0005?a:b;
+  return pow(texture(uTex,uv).rgb,vec3(2.2));
 }
 
 // ---- 各行星表面，n 为自转坐标系下的单位向量 ----
@@ -102,6 +129,7 @@ vec3 surface(vec3 n,float k,out float gloss){
     float ci=smoothstep(.62,.80,fbm(vec3(n.x*2.4,y*24.,n.z*2.4)+2.));
     return mix(c,vec3(.84,.90,.97),ci*.62);
   }
+  if(k>6.5){float g=fbm(n*4.+2.);return mix(vec3(.16),vec3(.46,.45,.43),g);} // 月球
   // 冥王星：那颗心是真的，叫汤博区
   float h=fbm(n*3.1+5.),d=fbm(n*11.);
   vec3 c=mix(vec3(.17,.10,.07),vec3(.60,.48,.38),smoothstep(.30,.62,h+.25*(d-.5)+.22*lat));
@@ -136,11 +164,12 @@ vec4 rings(float r,float k){
 }
 
 void main(){
-  vec2 frag=gl_FragCoord.xy;
+  vec2 at=gl_FragCoord.xy;
   float unit=min(uRes.y,uRes.x*1.06);
-  vec2 p=(frag-.5*uRes)/unit;
+  vec2 p=(at-.5*uRes)/unit;
   vec2 ctr=vec2(uCenter.x-.5,.5-uCenter.y)*uRes/unit+uLook*.012;
-  vec3 col=sky(p*1.05+uLook*.004);
+  vec3 col=sky(p*1.05+uLook*.004)*(1.-.9*uWarp);
+  if(uWarp>.002)col+=streaks((at-vec2(uVan.x,1.-uVan.y)*uRes)/unit)*uWarp*1.5;
   vec2 q=(p-ctr)/uRadius;
   float k=uKind,r2=dot(q,q);
   vec3 L=normalize(vec3(-sin(uPhase)*.93,sin(uPhase)*.36,cos(uPhase)));
@@ -160,7 +189,13 @@ void main(){
     vec3 ex=normalize(cross(ax,vec3(0,0,1))),ez=cross(ex,ax);
     vec3 m=vec3(dot(n,ex),dot(n,ax),dot(n,ez));
     float gloss;
-    vec3 alb=surface(rotY(k>5.5?-.25+.12*sin(uTime*.02):uTime*(k<1.5?.010:.016)+k*1.3)*m,k,gloss);
+    vec3 alb;
+    if(uTexOn>.5){
+      gloss=0.;
+      alb=mapTex(lonlat(m,uSpin+uTime*.0011));
+      if(k>1.5&&k<2.5)alb*=vec3(1.02,.94,.86);
+      if(k>5.5)alb*=k>6.5?1.25:.95; else if(k>4.5)alb*=vec3(1.2,1.25,1.3); else if(k<1.5)alb*=vec3(.95,1.05,1.1);
+    } else alb=surface(rotY(k>5.5?-.25+.12*sin(uTime*.02):uTime*(k<1.5?.010:.016)+k*1.3)*m,k,gloss);
     float nl=dot(n,L);
     float lit=smoothstep(-.07,.95,nl)*1.18*pow(max(0.,nl)*.9+.1,.35);
     if(hasRing){ // 环在星球上的影子
@@ -172,13 +207,13 @@ void main(){
     planet+=gloss*pow(max(0.,dot(n,hv)),70.)*.55*vec3(1.,.93,.80);
     float rim=pow(1.-z,3.);
     vec3 air=k<.5?vec3(.30,.58,1.):k<1.5?vec3(.75,.45,.30):k<2.5?vec3(.7,.6,.5):k<3.5?vec3(.8,.7,.5):k<4.5?vec3(.62,.93,.96):k<5.5?vec3(.35,.55,1.):vec3(.45,.6,.8);
-    planet+=air*rim*smoothstep(-.25,.6,nl)*(k<.5?.75:k>5.5?.12:.32);
+    planet+=air*rim*smoothstep(-.25,.6,nl)*(k<.5?.75:k>6.5?0.:k>5.5?.12:.32);
   }
   col=mix(col,planet,cover*uAlpha);
   // 大气辉光，只在向光的一侧
   float d=sqrt(r2)-1.;
   if(d>0.&&d<.5){
-    vec3 g=k<.5?vec3(.22,.48,1.):k<1.5?vec3(.5,.3,.2):k<3.5?vec3(.45,.36,.22):k<4.5?vec3(.35,.75,.80):k<5.5?vec3(.18,.36,.95):vec3(.25,.38,.6);
+    vec3 g=k<.5?vec3(.22,.48,1.):k<1.5?vec3(.5,.3,.2):k<3.5?vec3(.45,.36,.22):k<4.5?vec3(.35,.75,.80):k<5.5?vec3(.18,.36,.95):k<6.5?vec3(.25,.38,.6):vec3(0);
     float side=smoothstep(-.35,.8,dot(normalize(q),normalize(L.xy))*sin(uPhase)+.25*cos(uPhase));
     float back=smoothstep(1.4,2.6,uPhase);
     col+=g*side*(exp(-d*(k<.5?34.:95.))*(k<.5?.34:.16)+(.05+.5*back)*exp(-d*60.)*.5+.010*exp(-d*7.))*uAlpha;
@@ -197,6 +232,6 @@ void main(){
   }
   col=1.-exp(-col*1.55);
   col=pow(col,vec3(.4545*1.06));
-  col+=(hash2(frag+fract(uTime)*61.)-.5)/90.; // 胶片颗粒，顺便消除色带
-  gl_FragColor=vec4(col,1.);
+  col+=(hash2(at+fract(uTime)*61.)-.5)/90.; // 胶片颗粒，顺便消除色带
+  frag=vec4(col,1.);
 }`;
