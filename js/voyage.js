@@ -333,21 +333,21 @@
     var dt = last ? (now - last) / 1000 : 0;
     // 待机 30 帧就够，读到页面深处再减半；飞行时跟满屏幕刷新率
     if (!trip && last && dt < (tier > 1 || window.pageYOffset > H * 1.3 ? .062 : .030)) { return; }
-    last = now; dt = Math.min(dt, .1);
+    last = now; var real = Math.min(dt, .25); dt = Math.min(dt, .1); // real：飞行按真实时间走，机器再慢也不会拖长
     var still = !trip && (tier > 2 || reduceMQ.matches);
     if (!still) { clock += dt; }
     var c0 = cover; cover = coverNow(); land += (landTo - land) * Math.min(1, dt * 3.2);
     if (still && Math.abs(c0 - cover) < .002 && Math.abs(landTo - land) < .004 && !dirty) { return; }
     dirty = false;
-    if (trip) { step(dt); }
-    var t0 = window.performance.now(); draw(); measure(dt, window.performance.now() - t0);
+    if (trip) { step(real); }
+    var t0 = window.performance.now(); draw(); measure(real, window.performance.now() - t0);
   }
   var dirty = true;
-  function measure(dt, cost) { // 持续掉帧就降一档画质；只降不升，避免来回跳
+  function measure(dt, cost) { // 持续掉帧就降一档画质；只降不升，避免来回跳。最后一档不再飞行，所以低于约 15 帧才用
     frames += 1; spent += trip ? Math.max(cost, dt * 1000 - 9) : cost;
-    if (frames < (trip ? 24 : 60)) { return; }
+    if (frames < (trip ? 24 : 60) && !(frames >= 6 && spent > (trip ? 700 : 1500))) { return; } // 很慢的机器一趟飞不满 24 帧，累计耗时够了也判断
     var avg = spent / frames; frames = 0; spent = 0;
-    if (avg > (trip ? 27 : 20) && tier < 3 && !window.AwayVoyage.pinned) {
+    if (avg > (trip ? [27, 34, 58][tier] : [20, 20, 45][tier]) && tier < 3 && !window.AwayVoyage.pinned) {
       tier += 1; if (tier > 1) { trimReels([]); } resize(); dirty = true;
     }
   }
