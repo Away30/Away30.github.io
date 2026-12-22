@@ -65,12 +65,25 @@ ok(`${pages.length} 个页面内容与原站一致`, !diff.length, diff.join('\n
 
 // ---- 导航
 const navigate = async () => {
-  const { p, errors, x } = await open(); await p.goto(B.url + '/', { waitUntil: 'load' }); await p.waitForFunction(() => window.AwayVoyage); await p.waitForTimeout(800); await p.evaluate(() => { window.stay = 1; });
+  const { p, errors, x } = await open(); await p.goto(B.url + '/', { waitUntil: 'load' }); await p.waitForFunction(() => window.AwayVoyage); await p.waitForTimeout(800); await p.evaluate(() => { window.stay = 1; window.AwayVoyage.pinned = true; }); // 几组检查同时跑，锁住画质免得被判成慢机器
   const at = () => p.evaluate(() => `${window.location.pathname} ${window.AwayVoyage.state().here} ${document.querySelector('.cyber-active')?.innerText.trim()}`);
   await p.click('#navbar .nav-link[href="/tags/"]'); await idle(p); ok('首页 → 标签', await at() === '/tags/ jupiter 标签', await at());
   await p.click('#navbar .nav-link[href="/archives/"]'); await idle(p); ok('返航到归档', await at() === '/archives/ moon 归档', await at());
   await p.goBack(); await p.waitForTimeout(100); await idle(p); ok('浏览器后退', await at() === '/tags/ jupiter 标签', await at());
   await p.goForward(); await p.waitForTimeout(100); await idle(p); ok('浏览器前进', await at() === '/archives/ moon 归档', await at());
+  // 飞行时内容一直在前面：换字要快，之后到落地为止文字不能再消失
+  const seen = await p.evaluate(async () => {
+    const t0 = performance.now(); let blank = 0, swapped = 0, flying = 0, last = t0; window.AwayVoyage.go('/categories/');
+    while (window.AwayVoyage.state().busy) {
+      await new Promise((r) => requestAnimationFrame(r)); const now = performance.now(), e = document.querySelector('#board > *');
+      if (window.AwayVoyage.state().u !== null) flying += now - last;
+      if (!swapped && /笔记/.test(e.textContent) && !/共计/.test(e.textContent)) swapped = now - t0;
+      if (+getComputedStyle(e).opacity < 0.5 || +getComputedStyle(document.querySelector('main')).opacity < 0.5) blank += now - last;
+      last = now;
+    }
+    return { blank, swapped, flying };
+  });
+  ok(`飞行时内容一直可见（${Math.round(seen.swapped)} 毫秒换好，飞行 ${Math.round(seen.flying)} 毫秒）`, seen.swapped > 0 && seen.swapped < 900 && seen.blank < 450 && seen.flying > 1500, JSON.stringify(seen));
   for (const h of ['/categories/', '/tags/', '/']) await p.click(`#navbar .nav-link[href="${h}"]`);
   await p.waitForTimeout(200); await idle(p); await p.waitForTimeout(300); await idle(p); ok('连点只认最后一个', await at() === '/ earth 首页', await at());
   await p.click('#search-btn a'); await p.waitForTimeout(700); await p.fill('#local-search-input', '电影'); await p.waitForTimeout(700); ok('站内搜索', await p.locator('.search-list-title').count() > 0);

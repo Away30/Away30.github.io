@@ -1068,23 +1068,35 @@ html[data-user-color-scheme='light'] footer {
   background: var(--cyber-bg);
 }
 
-/* 航行途中正文让开，顶栏一直在 */
+/* 换栏目：内容一直在前面，只有文字快速淡出淡入，正文框留在原处；飞行全在背景里 */
 #banner .full-bg-img,
+#board > *,
+#toc-ctn,
 main,
 footer {
-  transition: opacity 480ms ease;
+  transition: opacity 300ms ease;
+}
+
+#board {
+  transition: background-color 500ms ease;
 }
 
 main:focus {
   outline: 0;
 }
 
-html.voyage-flying #banner .full-bg-img,
-html.voyage-flying main,
-html.voyage-flying footer {
-  pointer-events: none;
+html.voyage-swap #banner .full-bg-img,
+html.voyage-swap #board > *,
+html.voyage-swap #toc-ctn,
+html.voyage-swap-all main,
+html.voyage-swap-all footer {
   opacity: 0;
-  transition-duration: 200ms;
+  transition-duration: 120ms;
+}
+
+/* 飞行时正文框稍微透一点，让星光从后面过 */
+html.voyage-flying:not([data-user-color-scheme='light']) #board {
+  background: rgba(11, 20, 28, 0.74);
 }
 
 .voyage-log {
