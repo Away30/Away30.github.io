@@ -123,7 +123,7 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 - **有期限**：旧留言、访问统计和说说存在 LeanCloud 的两个应用里。[官方公告](https://docs.leancloud.cn/en/sdk/announcements/sunset-announcement/)：2027-01-12 停止全部服务，包括接口和控制台，之后销毁数据。
   - 2026-12-23 用旧页面里的公开配置只读访问过，两个应用都返回“已归档，要先在控制台恢复”，一条都没导出来。要博主登录控制台，在应用列表里点“激活”（可能要先实名认证，约 10～30 分钟生效），之后再导出。
   - 仓库里保存的旧说说页（2022-07-31 以后）脚本少了引号和逗号，一运行就报错，从没显示过内容，那边可能没几条说说。
-  - 留言里有访客的邮箱和 IP，导出的原始数据不要放进仓库。
+  - 留言数据里可能有访客邮箱，导出的原始数据不要放进仓库。
 - `src/`、`public/`、`astro.config.mjs`、`package.json` 等是上一版 Astro 样片，**已停用，不要在上面继续开发**。还没删，等博主同意。
 
 ## 6. 素材来源
