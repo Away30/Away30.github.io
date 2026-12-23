@@ -47,8 +47,9 @@ const idle = (p) => p.waitForFunction(() => window.AwayVoyage && !window.AwayVoy
 // ---- 逐页对照
 const snap = () => {
   const q = (s, r = document) => [...r.querySelectorAll(s)], m = document.querySelector('main'), c = m.cloneNode(true), b = document.querySelector('#banner').cloneNode(true), t = (e) => e.textContent.replace(/\s+/g, ''); // 栏目换装会把段落拆成一行一行，空白不参与比较
+  q('.ap-ticket', c).forEach((e) => e.append(e.querySelector('.ap-stamp'))); // “观于……”印在副券上，比较前放回那部电影的末尾
   q('script,#comments,.copy-btn,.ap-ui', c).forEach((e) => e.remove()); q('.typed-cursor,.voyage-log,#subtitle', b).forEach((e) => e.remove());
-  return { 标题: document.title + document.querySelector('#subtitle').title, 正文: t(c), 标题区: t(b), 链接: q('a[href]', c).map((a) => a.getAttribute('href')).join(), 图片: q('img', m).map((i) => i.getAttribute('src')).join(), 头部高度: document.querySelector('header').style.height, 元信息: q('meta[name=description],meta[property^="og:"],meta[property^="article:"]').map((e) => e.outerHTML).join(), 目录: q('.tocbot-link').length, 锚点: q('.anchorjs-link').length, 灯箱: q('main .fancybox').length, 复制按钮: q('.copy-btn').length, 顶栏高亮: q('.cyber-active').map(t).join(), 评论区: q('#comments').length };
+  return { 标题: document.title + document.querySelector('#subtitle').title, 正文: t(c), 标题区: t(b), 链接: q('a[href]', c).map((a) => a.getAttribute('href')).join(), 图片: q('img:not(.ap-film)', m).map((i) => i.getAttribute('src')).join(), 头部高度: document.querySelector('header').style.height, 元信息: q('meta[name=description],meta[property^="og:"],meta[property^="article:"]').map((e) => e.outerHTML).join(), 目录: q('.tocbot-link').length, 锚点: q('.anchorjs-link').length, 灯箱: q('main .fancybox').length, 复制按钮: q('.copy-btn').length, 顶栏高亮: q('.cyber-active').map(t).join(), 评论区: q('#comments').length };
 };
 const pages = files.filter((f) => /index\.html$/.test(f)).map((f) => encodeURI('/' + f.replace(/index\.html$/, '')));
 const compare = async () => { const diff = (await Promise.all([0, 1, 2].map(async (k) => {
@@ -111,6 +112,22 @@ const radio = async () => {
   await p.evaluate(() => { window.AwayVoyage.go('/tags/'); }); await p.waitForTimeout(300); await idle(p); ok('电台：离开后收干净、没有报错', await p.evaluate(() => !document.querySelector('.ap-radio')) && !errors.length, errors.join());
   await x.close(); const f = await open(); await f.x.route('**/css/pages.css', (r) => r.abort()); await f.p.goto(B.url + path, { waitUntil: 'load' }); await f.p.waitForTimeout(500); ok('电台：样式没加载到时保持原页面', await f.p.evaluate(() => !document.querySelector('.ap-radio') && document.querySelectorAll('.markdown-body > h3').length === 18)); await f.x.close();
 };
+// ---- 电影票根：一部电影一张票
+const tickets = async () => {
+  const path = '/2023/01/23/' + encodeURIComponent('电影票根博物馆') + '/', { p, errors, x } = await open({ viewport: { width: 1280, height: 800 } }), got = [];
+  p.on('request', (r) => { const u = decodeURIComponent(r.url()); if (u.startsWith(B.url) && /\.(jpe?g|png)$/i.test(u)) got.push(basename(u)); });
+  await p.goto(B.url + '/tags/', { waitUntil: 'load' }); await p.waitForFunction(() => window.AwayVoyage && window.AwayPages); got.length = 0;
+  await p.evaluate((u) => { window.AwayVoyage.go(`${u}#蜘蛛侠纵横宇宙`); }, path); await p.waitForSelector('.ap-ticket'); await p.waitForTimeout(300); await idle(p); await p.waitForTimeout(400);
+  const at = (k) => p.evaluate((i) => [Math.round(document.querySelectorAll('.ap-ticket')[i].getBoundingClientRect().top), decodeURIComponent(document.querySelector('.tocbot-active-link')?.getAttribute('href') || '')].join(), k);
+  ok('票根：5 部电影 5 张票，日期在副券上', await p.evaluate(() => [...document.querySelectorAll('.ap-stub .ap-stamp')].map((e) => e.textContent).join()) === '观于2023.1.22,观于2023.1.25,观于2023.5.5,观于2023.6.2,观于2023.8.31');
+  ok('票根：从别的栏目飞到指定的那张，目录跟着', await at(3) === '84,#蜘蛛侠纵横宇宙', await at(3));
+  await p.locator('.tocbot-link', { hasText: '满江红' }).click(); for (let i = 0; i < 40 && await at(1) !== '84,#满江红'; i += 1) await p.waitForTimeout(100); ok('票根：点目录停在那张票顶上', await at(1) === '84,#满江红', await at(1));
+  await p.evaluate(async () => { for (let y = 0; y < document.documentElement.scrollHeight; y += 500) { window.scrollTo({ top: y, behavior: 'instant' }); await new Promise((r) => setTimeout(r, 60)); } }); await p.waitForTimeout(300);
+  ok('票根：原照片不显示也不下载', !got.length && await p.evaluate(() => [...document.querySelectorAll('.ap-raw')].every((e) => !e.offsetHeight)), got.join());
+  const need = ['earth', 'river', 'galaxy', 'spider', 'atom'], miss = need.filter((n) => !existsSync(join(ROOT, 'img/film', `${n}.webp`)));
+  const shown = await p.evaluate(() => [...document.querySelectorAll('.ap-film')].filter((i) => i.naturalWidth > 0).length); ok(`票根：票面图显示 ${need.length - miss.length} 张${miss.length ? `（还缺 ${miss.join('、')}）` : ''}`, shown === need.length - miss.length, shown);
+  await p.evaluate(() => { window.AwayVoyage.go('/tags/'); }); await p.waitForTimeout(300); await idle(p); ok('票根：离开后收干净、没有报错', await p.evaluate(() => !document.querySelector('.ap-ticket')) && !errors.length, errors.join()); await x.close();
+};
 // ---- 降级：没有脚本、没有画布时，底图仍是星球
 const degrade = async () => {
   const n = await open({ javaScriptEnabled: false }); await n.p.goto(B.url + '/tags/', { waitUntil: 'load' });
@@ -128,6 +145,6 @@ const degrade = async () => {
   ok('关掉脚本仍能看到星球', lum > 22, `平均亮度 ${lum.toFixed(1)}`);
   for (const t of [n, c, q]) await t.x.close();
 };
-await Promise.all([compare(), navigate(), degrade(), radio()]);
+await Promise.all([compare(), navigate(), degrade(), radio(), tickets()]);
 await browser.close(); A.s.close(); B.s.close(); rmSync(old, { recursive: true, force: true });
 console.log(bad ? `\n${bad} 项没通过` : '\n全部通过'); process.exit(bad ? 1 : 0);

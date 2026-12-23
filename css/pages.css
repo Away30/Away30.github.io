@@ -1,12 +1,40 @@
 /* 栏目换装的样式，由 js/pages.js 按需加载 */
+/* ===== 电影票根 ===== */
+.ap-films { counter-reset: film; }
+.ap-ticket { counter-increment: film; margin: 0 0 4rem; scroll-margin-top: 84px; } .ap-raw[hidden] { display: none; }
+.ap-pass { --cyber-cyan: #77f5e2; --cyber-line-soft: rgba(145, 168, 178, .22); --paper: #cdbb97; --ink: #3a2a20; --notch: 11px; --x: 0; --y: 0; --h: 0; display: grid; grid-template-columns: minmax(0, 1fr) 148px; transform: perspective(1500px) rotateX(calc(var(--y) * (-1deg - 2.4deg * var(--h)))) rotateY(calc(var(--x) * (1deg + 3.4deg * var(--h)))); }
+.ap-ticket > .ap-text { padding: 1.5rem 1.6rem 0; }
+.ap-main { position: relative; padding: 1.2rem 0 0; background: linear-gradient(160deg, #22323d, #131f29); border: 1px solid var(--cyber-line-soft); border-right: 0; -webkit-mask: radial-gradient(circle var(--notch) at 100% 0, #0000 98%, #000) top / 100% 51% no-repeat, radial-gradient(circle var(--notch) at 100% 100%, #0000 98%, #000) bottom / 100% 51% no-repeat; mask: radial-gradient(circle var(--notch) at 100% 0, #0000 98%, #000) top / 100% 51% no-repeat, radial-gradient(circle var(--notch) at 100% 100%, #0000 98%, #000) bottom / 100% 51% no-repeat; }
+.markdown-body .ap-main h2 { color: #f4fcfa; margin: 0 1.6rem 1rem; padding: 0; border: 0; font-size: 1.5rem; line-height: 1.35; }
+.markdown-body .ap-main h2::before { display: none; }
+.ap-art { position: relative; display: block; overflow: hidden; aspect-ratio: 16 / 9; background: #05090d; isolation: isolate; }
+.markdown-body .ap-art img { position: absolute; left: -4%; top: -4%; width: 108%; max-width: none; height: 108%; margin: 0; border: 0; border-radius: 0; box-shadow: none; object-fit: cover; background: none; will-change: transform; }
+.markdown-body .ap-art .ap-film { transform: translate3d(calc(var(--x) * -1.6%), calc(var(--y) * -1.4%), 0); }
+.ap-art i { position: absolute; inset: 0; pointer-events: none; }
+.ap-foil { mix-blend-mode: color-dodge; opacity: calc(.16 + .34 * var(--h)); background: repeating-linear-gradient(90deg, rgba(0, 0, 0, .20) 0 1px, transparent 1px 3px), linear-gradient(112deg, transparent 18%, #2b6f86 32%, #3d5f9c 40%, #8a4a86 49%, #b0603a 57%, #7d8a3c 64%, transparent 78%); background-size: auto, 260% 100%; background-position: 0 0, calc(50% + var(--x) * 46%) 0; }
+.ap-glare { mix-blend-mode: soft-light; opacity: calc(.35 + .65 * var(--h)); background: radial-gradient(circle at calc(50% + var(--x) * 50%) calc(50% + var(--y) * 50%), rgba(255, 255, 255, .85), rgba(255, 255, 255, .1) 38%, rgba(0, 0, 0, .5) 95%); }
+.ap-art:focus-visible { outline: 2px solid var(--cyber-cyan); outline-offset: -4px; }
+.ap-stub { position: relative; transform-origin: 0 100%; transform: translateX(calc(var(--h) * 5px)) rotate(calc(var(--h) * .8deg)); display: flex; flex-direction: column; align-items: center; padding: 1.5rem .8rem 1.2rem; color: var(--ink); border-left: 2px dashed rgba(58, 42, 32, .5);
+  background: repeating-linear-gradient(92deg, rgba(90, 60, 30, .05) 0 1px, transparent 1px 5px), radial-gradient(120% 60% at 20% 10%, rgba(255, 246, 220, .55), transparent 70%), var(--paper);
+  -webkit-mask: radial-gradient(circle var(--notch) at 0 0, #0000 98%, #000) top / 100% 51% no-repeat, radial-gradient(circle var(--notch) at 0 100%, #0000 98%, #000) bottom / 100% 51% no-repeat; mask: radial-gradient(circle var(--notch) at 0 0, #0000 98%, #000) top / 100% 51% no-repeat, radial-gradient(circle var(--notch) at 0 100%, #0000 98%, #000) bottom / 100% 51% no-repeat; }
+.ap-stub::before { content: "No." counter(film, decimal-leading-zero); font: 700 1rem/1 "SFMono-Regular", "Cascadia Code", Menlo, monospace; letter-spacing: .06em; opacity: .72; }
+.ap-stub::after { content: ""; width: 74%; height: 38px; opacity: .75; background: repeating-linear-gradient(90deg, var(--ink) 0 2px, transparent 2px 5px, var(--ink) 5px 6px, transparent 6px 10px, var(--ink) 10px 13px, transparent 13px 15px); }
+.markdown-body .ap-stamp { display: grid; justify-items: center; align-content: center; width: 104px; height: 104px; margin: auto 0; color: #a8331b; border: 2px solid currentColor; border-radius: 50%; outline: 1px solid currentColor; outline-offset: -7px; font: 700 1rem/1.25 "SFMono-Regular", "Cascadia Code", Menlo, "PingFang SC", monospace; transform: rotate(-11deg); mix-blend-mode: multiply; opacity: .88; }
+.ap-stamp span:first-child { font-size: .72rem; letter-spacing: .3em; text-indent: .3em; } .ap-stamp span:nth-child(2) { font-size: .82rem; } .ap-stamp span:last-child { font-size: 1.35rem; line-height: 1.1; }
+.ap-seal { position: relative; width: 34px; height: 34px; margin-bottom: 1rem; border-radius: 50%; background: radial-gradient(circle, transparent 0 28%, rgba(58, 42, 32, .5) 29% 32%, transparent 33% 88%, rgba(58, 42, 32, .5) 89%), conic-gradient(from calc(var(--x) * 220deg + var(--y) * 120deg), #a9d3cf, #c9b0d8, #e6c79a, #b6d6a8, #9fc3e2, #d6a9b4, #a9d3cf); opacity: .85; }
+.markdown-body .ap-text p { margin: 0 0 .55rem; font-size: 1rem; line-height: 1.85; }
+.markdown-body .ap-text .ap-when { color: var(--cyber-orange); font: 700 .95rem/1.6 "SFMono-Regular", "Cascadia Code", Menlo, "PingFang SC", monospace; }
+.markdown-body .ap-text .ap-sub { margin-top: 1.2rem; color: var(--ap-strong); font-weight: 700; }
+.markdown-body .ap-text .ap-quote { color: var(--cyber-muted); }
+
 /* ===== 歌词集：深空电台 ===== */
 /* 光标附近的边框发亮 */
-.ap-radio::before, .ap-all .ap-song::after { content: ""; position: absolute; inset: 0; z-index: 3; padding: 1px; pointer-events: none; border-radius: inherit; background: radial-gradient(300px circle at var(--gx, -400px) var(--gy, -400px), var(--cyber-cyan), transparent 70%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); opacity: .75; }
+.ap-radio::before, .ap-main::before, .ap-all .ap-song::after { content: ""; position: absolute; inset: 0; z-index: 3; padding: 1px; pointer-events: none; border-radius: inherit; background: radial-gradient(300px circle at var(--gx, -400px) var(--gy, -400px), var(--cyber-cyan), transparent 70%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); opacity: .75; }
 
 /* 电台是一块深色屏幕，亮色模式下也不变白；下面的歌词跟着页面走 */
 html[data-user-color-scheme='light'] .ap-radio { --cyber-ink: #e6f4f4; --cyber-muted: #91a8b2; --cyber-dim: #526975; --cyber-cyan: #77f5e2; --cyber-orange: #ff9f55; --cyber-line-soft: rgba(145, 168, 178, .22); }
-.ap-lyrics { --ap-strong: #f4fcfa; --ap-warm: #ffd2ae; --ap-card: rgba(16, 28, 37, .8); --ap-note: rgba(255, 159, 85, .055); }
-html[data-user-color-scheme='light'] .ap-lyrics { --ap-strong: #10232a; --ap-warm: #8a4214; --ap-card: rgba(255, 255, 255, .6); --ap-note: rgba(184, 93, 34, .07); }
+.ap-lyrics, .ap-films { --ap-strong: #f4fcfa; --ap-warm: #ffd2ae; --ap-card: rgba(16, 28, 37, .8); --ap-note: rgba(255, 159, 85, .055); }
+html[data-user-color-scheme='light'] .ap-lyrics, html[data-user-color-scheme='light'] .ap-films { --ap-strong: #10232a; --ap-warm: #8a4214; --ap-card: rgba(255, 255, 255, .6); --ap-note: rgba(184, 93, 34, .07); }
 .ap-tuner { margin-top: 1.6rem; scroll-margin-top: 84px; }
 .ap-radio { position: relative; margin: 0; border: 1px solid var(--cyber-line-soft); background: #0a151d; color: var(--cyber-ink); user-select: none; -webkit-user-select: none; }
 .ap-scope { position: relative; height: 350px; overflow: hidden; } .ap-scope canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -40,6 +68,12 @@ html[data-user-color-scheme='light'] .ap-lyrics { --ap-strong: #10232a; --ap-war
 .ap-all .ap-song { margin: 0 0 1.25rem; padding: 1.45rem 1.6rem 1.5rem; border: 1px solid var(--cyber-line-soft); background: var(--ap-card); } .markdown-body .ap-all .ap-en { font-size: 1.08rem; } .markdown-body .ap-all .ap-zh { font-size: .92rem; } .ap-all .ap-pair { padding: .25rem 0; opacity: 1; transform: none; } .ap-all .ap-pair::before { display: none; } .markdown-body .ap-all .ap-by { padding-left: 0; }
 
 @media (max-width: 767px) {
+  .ap-stub { transform: none; }
+  .ap-ticket { margin-bottom: 2.8rem; } .ap-pass { grid-template-columns: 1fr; } .ap-ticket > .ap-text { padding: 1.1rem .2rem 0; } .markdown-body .ap-main h2 { margin: 0 1rem .85rem; font-size: 1.3rem; } .ap-seal { margin: 0; } .ap-main { padding: 1.05rem 0 0; border-right: 1px solid var(--cyber-line-soft); border-bottom: 0;
+    -webkit-mask: radial-gradient(circle var(--notch) at 0 100%, #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle var(--notch) at 100% 100%, #0000 98%, #000) right / 51% 100% no-repeat; mask: radial-gradient(circle var(--notch) at 0 100%, #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle var(--notch) at 100% 100%, #0000 98%, #000) right / 51% 100% no-repeat; }
+  .ap-stub { flex-direction: row; justify-content: space-between; padding: .7rem 1.2rem; border-left: 0; border-top: 2px dashed rgba(58, 42, 32, .5);
+    -webkit-mask: radial-gradient(circle var(--notch) at 0 0, #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle var(--notch) at 100% 0, #0000 98%, #000) right / 51% 100% no-repeat; mask: radial-gradient(circle var(--notch) at 0 0, #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle var(--notch) at 100% 0, #0000 98%, #000) right / 51% 100% no-repeat; }
+  .markdown-body .ap-stamp { width: 84px; height: 84px; margin: 0; } .ap-stamp span:last-child { font-size: 1.1rem; } .ap-stamp span:first-child { font-size: .62rem; } .ap-stamp span:nth-child(2) { font-size: .7rem; } .ap-stub::after { width: 78px; height: 32px; margin: 0; }
   .ap-scope { height: 230px; } .ap-freq { left: 1rem; top: .9rem; font-size: 3.5rem; } .ap-band { right: 1rem; top: 1.1rem; } .ap-dial { --gap: 104px; height: 96px; } .ap-keys { padding: .75rem .8rem; } .ap-keys button { flex: 1 0 auto; min-height: 44px; padding: 0 .8rem; } .ap-keys .ap-k-all { margin-left: 0; }
   .ap-air { margin-top: 1.5rem; min-height: 28rem; } .ap-song { grid-template-columns: minmax(0, 1fr); } .markdown-body .ap-en { font-size: 1.2rem; } .markdown-body .ap-zh { font-size: .95rem; } .ap-note { margin-top: 1.5rem; } .ap-all .ap-song { padding: 1.15rem 1.05rem 1.2rem; }
 }
