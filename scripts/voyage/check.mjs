@@ -46,8 +46,8 @@ const idle = (p) => p.waitForFunction(() => window.AwayVoyage && !window.AwayVoy
 
 // ---- 逐页对照
 const snap = () => {
-  const q = (s, r = document) => [...r.querySelectorAll(s)], m = document.querySelector('main'), c = m.cloneNode(true), b = document.querySelector('#banner').cloneNode(true), t = (e) => e.textContent.replace(/\s+/g, ' ').trim();
-  q('script,#comments,.copy-btn', c).forEach((e) => e.remove()); q('.typed-cursor,.voyage-log,#subtitle', b).forEach((e) => e.remove());
+  const q = (s, r = document) => [...r.querySelectorAll(s)], m = document.querySelector('main'), c = m.cloneNode(true), b = document.querySelector('#banner').cloneNode(true), t = (e) => e.textContent.replace(/\s+/g, ''); // 栏目换装会把段落拆成一行一行，空白不参与比较
+  q('script,#comments,.copy-btn,.ap-ui', c).forEach((e) => e.remove()); q('.typed-cursor,.voyage-log,#subtitle', b).forEach((e) => e.remove());
   return { 标题: document.title + document.querySelector('#subtitle').title, 正文: t(c), 标题区: t(b), 链接: q('a[href]', c).map((a) => a.getAttribute('href')).join(), 图片: q('img', m).map((i) => i.getAttribute('src')).join(), 头部高度: document.querySelector('header').style.height, 元信息: q('meta[name=description],meta[property^="og:"],meta[property^="article:"]').map((e) => e.outerHTML).join(), 目录: q('.tocbot-link').length, 锚点: q('.anchorjs-link').length, 灯箱: q('main .fancybox').length, 复制按钮: q('.copy-btn').length, 顶栏高亮: q('.cyber-active').map(t).join(), 评论区: q('#comments').length };
 };
 const pages = files.filter((f) => /index\.html$/.test(f)).map((f) => encodeURI('/' + f.replace(/index\.html$/, '')));
@@ -86,11 +86,30 @@ const navigate = async () => {
     return { blank, swapped, flying };
   });
   ok(`飞行时内容一直可见（${Math.round(seen.swapped)} 毫秒换好，飞行 ${Math.round(seen.flying)} 毫秒）`, seen.swapped > 0 && seen.swapped < 900 && seen.blank < 450 && seen.flying > 1500, JSON.stringify(seen));
+  await p.evaluate((u) => { window.AwayVoyage.go(u); }, '/2023/01/23/' + encodeURIComponent('电影票根博物馆') + '/'); await p.waitForTimeout(300); await idle(p); await p.waitForTimeout(600); await p.evaluate(() => window.scrollTo({ top: 1500, behavior: 'instant' })); await p.waitForTimeout(300);
+  await p.click('#navbar .nav-link[href="/categories/"]'); await p.waitForTimeout(300); await idle(p); await p.goBack(); await p.waitForTimeout(300); await idle(p); await p.waitForTimeout(600); const back = await p.evaluate(() => Math.round(window.scrollY)); ok('后退回到上次读到的位置', Math.abs(back - 1500) < 60, back);
   for (const h of ['/categories/', '/tags/', '/']) await p.click(`#navbar .nav-link[href="${h}"]`);
   await p.waitForTimeout(200); await idle(p); await p.waitForTimeout(300); await idle(p); ok('连点只认最后一个', await at() === '/ earth 首页', await at());
   await p.click('#search-btn a'); await p.waitForTimeout(700); await p.fill('#local-search-input', '电影'); await p.waitForTimeout(700); ok('站内搜索', await p.locator('.search-list-title').count() > 0);
   await p.locator('.search-list-title').first().click(); await p.waitForTimeout(200); await idle(p); await p.waitForTimeout(600); ok('从搜索结果进文章，弹窗关闭', await p.evaluate(() => window.location.pathname.startsWith('/20') && !document.querySelector('.modal-backdrop')));
   ok('全程没有整页刷新、没有报错', await p.evaluate(() => window.stay === 1) && !errors.length, errors.join()); await x.close();
+};
+// ---- 歌词集：深空电台
+const radio = async () => {
+  const path = '/2022/03/21/' + encodeURIComponent('歌词集（持续更新）') + '/', { p, errors, x } = await open({ viewport: { width: 1280, height: 800 } });
+  const at = () => p.evaluate(() => { const s = [...document.querySelectorAll('.ap-song')].filter((e) => !e.hasAttribute('hidden')); return `${s.length} ${s[0]?.querySelector('h3').id} ${document.querySelector('.ap-freq')?.textContent}`; });
+  const reach = async (name, want) => { for (let i = 0; i < 80 && await at() !== want; i += 1) await p.waitForTimeout(100); ok(`电台：${name}`, await at() === want, await at()); };
+  await p.goto(B.url + '/tags/', { waitUntil: 'load' }); await p.waitForFunction(() => window.AwayVoyage && window.AwayPages);
+  await p.evaluate((u) => window.AwayVoyage.go(u), path); await p.waitForSelector('.ap-radio'); await idle(p); await reach('飞到歌词集，停在第一首', '1 wtf 3.25');
+  await p.click('.ap-keys button:nth-child(3)'); await reach('下一首', '1 this-city 3.27');
+  await p.click('.ap-keys button:nth-child(1)'); await reach('上一首', '1 wtf 3.25'); await p.click('.ap-keys button:nth-child(1)'); await reach('再上一首绕到最后', '1 whataya-want-from-me 7.13');
+  const d = await p.locator('.ap-dial').boundingBox(), y = d.y + 60, c = d.x + d.width / 2; await p.mouse.move(c, y); await p.mouse.down(); await p.mouse.move(c + 260, y, { steps: 12 }); await p.mouse.up(); await reach('拖动刻度', '1 come-and-get-your-love 5.5');
+  await p.click('.ap-k-all'); ok('电台：展开全部 18 首', (await at()).startsWith('18 '), await at());
+  await p.goto('about:blank'); await p.goto(`${B.url}${path}#stan`, { waitUntil: 'load' }); await p.waitForSelector('.ap-radio'); await reach('带锚点的旧链接直接到那首', '1 stan 6.10');
+  await p.evaluate(() => { window.AwayVoyage.go('/tags/'); }); await p.waitForTimeout(300); await idle(p); await p.evaluate((u) => { window.AwayVoyage.go(`${u}#sunrise`); }, path); await p.waitForSelector('.ap-radio'); await reach('从别的栏目飞到指定的歌', '1 sunrise 10.4'); await idle(p); await p.waitForTimeout(400);
+  const seen = await p.evaluate(() => [Math.round(document.querySelector('.ap-radio').getBoundingClientRect().top), document.querySelector('.tocbot-active-link')?.getAttribute('href')]); ok('电台：停在电台顶上，目录标着正在播的歌', seen[0] > 40 && seen[0] < 140 && seen[1] === '#sunrise', seen.join());
+  await p.evaluate(() => { window.AwayVoyage.go('/tags/'); }); await p.waitForTimeout(300); await idle(p); ok('电台：离开后收干净、没有报错', await p.evaluate(() => !document.querySelector('.ap-radio')) && !errors.length, errors.join());
+  await x.close(); const f = await open(); await f.x.route('**/css/pages.css', (r) => r.abort()); await f.p.goto(B.url + path, { waitUntil: 'load' }); await f.p.waitForTimeout(500); ok('电台：样式没加载到时保持原页面', await f.p.evaluate(() => !document.querySelector('.ap-radio') && document.querySelectorAll('.markdown-body > h3').length === 18)); await f.x.close();
 };
 // ---- 降级：没有脚本、没有画布时，底图仍是星球
 const degrade = async () => {
@@ -109,6 +128,6 @@ const degrade = async () => {
   ok('关掉脚本仍能看到星球', lum > 22, `平均亮度 ${lum.toFixed(1)}`);
   for (const t of [n, c, q]) await t.x.close();
 };
-await Promise.all([compare(), navigate(), degrade()]);
+await Promise.all([compare(), navigate(), degrade(), radio()]);
 await browser.close(); A.s.close(); B.s.close(); rmSync(old, { recursive: true, force: true });
 console.log(bad ? `\n${bad} 项没通过` : '\n全部通过'); process.exit(bad ? 1 : 0);
