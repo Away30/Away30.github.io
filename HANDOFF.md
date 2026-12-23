@@ -46,7 +46,7 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 
 星球重新生成用 `sh scripts/voyage/render.sh <名字> <临时目录>`；飞船先下载 [Pioneer](https://github.com/pioneerspacesim/pioneer) 仓库，再用 `PIONEER=<仓库> python ship.py atlas <目录> 0 1` 渲 60 个朝向，用 `shippack.py <目录> img/voyage` 拼成图集。需要 `pip install bpy numpy pillow` 和 ffmpeg。
 
-流量：首屏背景约 0.25 MB 图片，页面稳定后再下载当前星球的视频（每颗 0.9–1.4 MB，首页地球加巨环共 2 MB）。其他星球只预取约 12 KB 的缩略图，鼠标停在栏目上才取大图。飞船图集电脑 0.6 MB、手机 0.4 MB，也在页面稳定后才下载；到手后切成 60 张小图再画（直接从大图里取会每帧多花约 8 毫秒）。
+流量：首屏背景约 0.25 MB 图片，页面稳定后再下载当前星球的视频（每颗 0.5–1.4 MB，首页地球加巨环共 2 MB）。其他星球只预取约 12 KB 的缩略图，鼠标停在栏目上才取大图。飞船图集电脑 0.6 MB、手机 0.4 MB，也在页面稳定后才下载；到手后切成 60 张小图再画（直接从大图里取会每帧多花约 8 毫秒）。
 
 ### 一次点击发生了什么
 
@@ -63,7 +63,7 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 - 跃迁：星线拉长，镜头从回望转到前望；
 - 到达：目标从前方远处滑入、变大。飞船让到星球轮廓外，从旁边掠过，转回侧面停在一旁，船头始终错开星球。
 
-栏目顺序就是方向：点右边的栏目向右飞，点左边的向左飞，镜头左右对称；需要掉头时，飞船会先转过身来。隔着几颗星时，中间已完成的星球会从旁边闪过。
+栏目顺序就是方向：点右边的栏目向右飞，点左边的向左飞，镜头左右对称；需要掉头时，飞船会先转过身来。隔着几颗星时，中间的星球会从旁边闪过，最多露三颗，并且都赶在目标变大之前过完，不和目标叠在一起。
 
 飞行途中又点了别的栏目：内容立刻换；背景在目标露面前直接改道，否则加速到站再飞下一程。按 Esc 可以加速到站。
 
@@ -92,25 +92,29 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 
 ## 4. 进度
 
-### 已完成（第一阶段）
+### 已完成
 
 - [x] 首页地球：橙色巨环、点火的行星发动机、轨道空间站
 - [x] 归档月球：巨井档案库、深空天线阵、月面基地、陨石坑
 - [x] 分类火星：大峡谷、殖民穹顶、连着地面的运输轨道
 - [x] 标签木星：木星与冰封卫星，冰原工业城市、行星发动机
-- [x] 四颗星之间的往返、跨星跳转、前进后退
+- [x] 留言板土星：冰粒星环，环缝里的采冰轨道，三面大天线的深空通信站
+- [x] talking 天王星：碎裂的青色冰原，开着天窗的观测站，近乎直立的细环，极光
+- [x] 关于海王星：深蓝风暴，风暴眼上方孤零零的探索基地和一根探测缆
+- [x] 友链冥王星：远处只剩一颗亮星的太阳，心形冰原（冥王星上真实存在），星际中转站和航标灯
+- [x] 八颗星之间的往返、跨星跳转、前进后退
 - [x] 星球缓慢转动、星空漂移、灯光闪烁、飞船悬停
 - [x] 首页航行小字
 
 ### 未完成
 
-- [ ] 第二阶段：留言板土星、talking 天王星、关于海王星、友链冥王星。**现在这四页用的是各自原来的头图**，飞行动画已经能用
-- [ ] 第三阶段：真机检查（iPhone、安卓、Windows 独显和核显），按结果调画质档
+- [ ] 真机检查（iPhone、安卓、Windows 独显和核显），按结果调画质档
 - [ ] 真实网络下验证评论、百度统计、不蒜子。开发环境连不上这几个服务，只确认了脚本会被正常调用
 
 ## 5. 已知问题
 
 - 星球是来回缓慢转动（正负 6 度，32 秒一个来回），不是一直往一个方向转。整圈自转需要的视频太大。
+- 各栏目原来的头图（`img/bg/` 下的照片）不再显示在标题区后面，由星球代替；图片文件和 HTML 里的引用都没有动，去掉 `css/cyberpunk.css` 末尾那段和 `voyage.js` 就会恢复。
 - 亮色模式只有标题区能看到星球，正文区仍是原来的浅色底，这是保留原设计。
 - 旧的说说和留言数据存在 LeanCloud，据第三方报道该服务将于 2027-01-12 停止，需要博主自己登录控制台导出。
 - `src/`、`public/`、`astro.config.mjs`、`package.json` 等是上一版 Astro 样片，**已停用，不要在上面继续开发**。还没删，等博主同意。
@@ -121,7 +125,7 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 |---|---|
 | 全部建筑、巨环、空间站 | `scripts/voyage/*.py` 程序建模，原创 |
 | 飞船 | 开源太空游戏 [Pioneer](https://github.com/pioneerspacesim/pioneer) 的 Malabar 货船，CC BY-SA 3.0。重新上漆打光后渲染，署名见 `img/voyage/CREDITS.txt`；**`ship*.webp` 沿用同一授权，不要删掉署名文件** |
-| 月球、火星、木星、木卫二的明暗底图 | [NASA 3D Resources](https://github.com/nasa/NASA-3D-Resources)，NASA 素材一般不受版权保护，使用时遵守其使用指南；这里只用来做地形起伏和云带 |
+| 月球、火星、木星、木卫二、冥王星的明暗底图 | [NASA 3D Resources](https://github.com/nasa/NASA-3D-Resources)，NASA 素材一般不受版权保护，使用时遵守其使用指南；这里只用来做地形起伏和云带 |
 | 地球海陆分布 | [three-globe](https://github.com/vasturiano/three-globe) 示例图，MIT |
 | 巨环造型 | 参考博主原有的 `img/bg/top.jpg` 重新建模，没有截取原图 |
 
@@ -129,13 +133,15 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 
 ## 7. 下一步
 
-1. 博主看新飞船和新飞行镜头的录屏，提修改意见。
-2. 做剩余四颗星。加一颗星的步骤：
-   - 在 `scripts/voyage/` 新建 `<名字>.py`，照 `moon.py` 的结构写；`post.py` 开头的 `SC`（画幅宽度、偏移、半径）和 `rim`（大气颜色）各加一行；
+1. 博主看八颗星的录屏，提修改意见。
+2. 真机检查，再由博主决定是否合并。
+
+以后要换一颗星或加一颗星：
+
+   - 在 `scripts/voyage/` 新建 `<名字>.py`，照 `moon.py` 的结构写；`post.py` 开头的 `SC`（画幅宽度、偏移、半径）和 `rim`（大气颜色）各加一项，转角比例或主光方向特别的再写进 `SPIN`、`LIT`；
    - `sh scripts/voyage/render.sh <名字> <临时目录>`；
-   - `js/voyage.js` 的 `STARS` 里给它加 `art: true`；
+   - `js/voyage.js` 的 `STARS`、`PARK`（飞船停靠位）、`FLEET`（远处小船）里各加一行；
    - `css/cyberpunk.css` 里把该页的静态底图换成新图。
-3. 真机检查，再由博主决定是否合并。
 
 ## 8. 协作约定
 

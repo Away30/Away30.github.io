@@ -71,6 +71,8 @@ const navigate = async () => {
   await p.click('#navbar .nav-link[href="/archives/"]'); await idle(p); ok('返航到归档', await at() === '/archives/ moon 归档', await at());
   await p.goBack(); await p.waitForTimeout(100); await idle(p); ok('浏览器后退', await at() === '/tags/ jupiter 标签', await at());
   await p.goForward(); await p.waitForTimeout(100); await idle(p); ok('浏览器前进', await at() === '/archives/ moon 归档', await at());
+  await p.click('#navbar .nav-link[href="/links/"]'); await idle(p); ok('飞到最远的友链', await at() === '/links/ pluto 友链', await at());
+  await p.click('#navbar .nav-link[href="/board/"]'); await idle(p); ok('友链返航到留言板', await at() === '/board/ saturn 留言板', await at());
   // 飞行时内容一直在前面：换字要快，之后到落地为止文字不能再消失
   const seen = await p.evaluate(async () => {
     const t0 = performance.now(); let blank = 0, swapped = 0, flying = 0, last = t0; window.AwayVoyage.go('/categories/');
@@ -95,6 +97,12 @@ const degrade = async () => {
   const n = await open({ javaScriptEnabled: false }); await n.p.goto(B.url + '/tags/', { waitUntil: 'load' });
   const c = await open(); await c.p.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; }); await c.p.goto(B.url + '/tags/', { waitUntil: 'load' }); await c.p.waitForTimeout(600);
   ok('没有画布也能跳转、有静态星球', /jupiter/.test(await c.p.evaluate(() => getComputedStyle(document.documentElement).backgroundImage)) && await (async () => { await c.p.click('#navbar .nav-link[href="/archives/"]'); await c.p.waitForURL('**/archives/'); await idle(c.p); return /moon/.test(await c.p.evaluate(() => getComputedStyle(document.documentElement).backgroundImage)); })());
+  const stars = await c.p.evaluate(() => window.AwayVoyage.stars.map((s) => [s.id, s.path])), miss = [];
+  for (const [id, path] of stars) {
+    await c.p.goto(B.url + path, { waitUntil: 'load' }); if (!(await c.p.evaluate(() => getComputedStyle(document.documentElement).backgroundImage)).includes(`/${id}.webp`)) miss.push(`${path} 的底图不是 ${id}`);
+    miss.push(...await c.p.evaluate((n) => Promise.all(['.webp', '-s.webp', '.webm', '.mp4'].map((e) => fetch(`/img/voyage/${n}${e}`, { method: 'HEAD' }).then((r) => (r.ok ? '' : `缺 ${n}${e}`)))).then((v) => v.filter(Boolean)), id));
+  }
+  ok(`${stars.length} 个栏目各有自己的星球，静态图和视频齐全`, stars.length === 8 && !miss.length, miss.join('、'));
   // 量右上角星球所在区域的平均亮度：纯底色约 10，有星球时明显更亮
   const q = await open(), png = (await n.p.screenshot({ clip: { x: 800, y: 90, width: 560, height: 220 } })).toString('base64');
   const lum = await q.p.evaluate(async (d) => { const i = new Image(); i.src = `data:image/png;base64,${d}`; await i.decode(); const k = document.createElement('canvas'); k.width = 56; k.height = 22; const g = k.getContext('2d'); g.drawImage(i, 0, 0, 56, 22); const v = g.getImageData(0, 0, 56, 22).data; let t = 0; for (let j = 0; j < v.length; j += 4) t += (v[j] + v[j + 1] + v[j + 2]) / 3; return t / (v.length / 4); }, png);

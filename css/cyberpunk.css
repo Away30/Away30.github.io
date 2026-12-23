@@ -955,6 +955,10 @@ html[data-user-color-scheme='light'] {
 html:has(#subtitle[title^="归档"]),
 html:has(#subtitle[title^="分类"]),
 html:has(#subtitle[title^="标签"]),
+html:has(#subtitle[title="你一定有很多话想对我说"]),
+html:has(#subtitle[title="talking"]),
+html:has(#subtitle[title="我是谁？"]),
+html:has(#subtitle[title="Hello！my friends"]),
 html:has(.post-content) {
   background-size: var(--star) auto, 100% 100%;
   background-position: calc(var(--star-x) - var(--star) / 2) calc(var(--star-y) - var(--star) / 2), 0 0;
@@ -973,22 +977,20 @@ html:has(#subtitle[title^="标签"]) {
   background-image: url("/img/voyage/jupiter.webp"), radial-gradient(60vmax 60vmax at 10% 80%, rgba(12, 40, 62, .42), transparent);
 }
 
-/* 下面四页的星球在第二阶段补齐，先用各页原来的头图 */
-html:has(#subtitle[title="你一定有很多话想对我说"]),
-html:has(#subtitle[title="talking"]),
-html:has(#subtitle[title="我是谁？"]),
-html:has(#subtitle[title="Hello！my friends"]) {
-  background-image: linear-gradient(rgba(5, 9, 13, .2), rgba(5, 9, 13, .2)), url("/img/bg/top.jpg");
-  background-size: cover;
-  background-position: center;
+html:has(#subtitle[title="你一定有很多话想对我说"]) {
+  background-image: url("/img/voyage/saturn.webp"), radial-gradient(60vmax 60vmax at 10% 80%, rgba(14, 48, 60, .42), transparent);
+}
+
+html:has(#subtitle[title="talking"]) {
+  background-image: url("/img/voyage/uranus.webp"), radial-gradient(60vmax 60vmax at 10% 80%, rgba(12, 62, 72, .42), transparent);
 }
 
 html:has(#subtitle[title="我是谁？"]) {
-  background-image: linear-gradient(rgba(5, 9, 13, .2), rgba(5, 9, 13, .2)), url("/img/bg/curry1.jpg");
+  background-image: url("/img/voyage/neptune.webp"), radial-gradient(60vmax 60vmax at 10% 80%, rgba(10, 38, 86, .42), transparent);
 }
 
 html:has(#subtitle[title="Hello！my friends"]) {
-  background-image: linear-gradient(rgba(5, 9, 13, .2), rgba(5, 9, 13, .2)), url("/img/bg/a.jpg");
+  background-image: url("/img/voyage/pluto.webp"), radial-gradient(60vmax 60vmax at 10% 80%, rgba(20, 40, 54, .42), transparent);
 }
 
 #voyage {

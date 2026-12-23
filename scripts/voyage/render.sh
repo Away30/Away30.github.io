@@ -1,5 +1,5 @@
 #!/bin/sh
-# 重新生成一颗星球的全部素材：sh render.sh <moon|mars|jupiter|earth|ring> <工作目录>
+# 重新生成一颗星球的全部素材：sh render.sh <moon|mars|jupiter|saturn|uranus|neptune|pluto|earth|ring> <工作目录>
 # 需要：python 3.11+ 与 bpy（pip install bpy numpy pillow）、ffmpeg。4 核 CPU 上每颗约 20 分钟。
 set -e
 H=$(cd "$(dirname "$0")" && pwd); N=$1; T=$2; O=$H/../../img/voyage

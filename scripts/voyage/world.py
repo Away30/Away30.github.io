@@ -1,4 +1,4 @@
-# 渲染四颗星球的一组姿态：python world.py <moon|mars|jupiter|earth|ring> <边长> <采样> <姿态列表> <输出目录>
+# 渲染一颗星球的一组姿态：python world.py <moon|mars|jupiter|saturn|uranus|neptune|pluto|earth|ring> <边长> <采样> <姿态列表> <输出目录>
 # 姿态是镜头绕星球自转轴转过的角度（度），光源跟镜头走，所以画面上看到的是星球在转、受光面不变。
 import sys, os; HERE=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,HERE)
 from kit import *; from PIL import Image
@@ -63,6 +63,39 @@ def ringgeo(rad,wd,th,M,center,dark,steel,lamp,edge,lens,n=1500,grb=16000,duty=6
     for e in(1,-1): put(q,np.full((len(q),1),e*(wd*.5+.05)),0*q[:,None],np.tile([L*1.02,.05,.06],(len(q),1)),edge)
     return lambda ang,dr,dz:r(np.array([math.cos(ang)*(rad+dr),math.sin(ang)*(rad+dr),dz]))+C
 def rot(tilt,roll): cx,sx,cy,sy=math.cos(tilt),math.sin(tilt),math.cos(roll),math.sin(roll); return np.array([[cy,0,sy],[0,1,0],[-sy,0,cy]])@np.array([[1,0,0],[0,cx,-sx],[0,sx,cx]])
+def follow(keep): # 离星球很远的前景物体（keep 以外的模型）挂到支架上，跟着镜头转一半：晃动小，相邻两帧叠化时不会出重影
+    e=bpy.data.objects.new('follow',None); sc.collection.objects.link(e)
+    for o in list(bpy.data.objects):
+        if o.type=='MESH' and o.name not in keep: o.parent=e
+    return e
+def attrmat(name,rough=.9,spec=.05,emit=0): # 颜色逐点给定的材质；emit>0 时再读一层自发光颜色 em
+    m=bpy.data.materials.new(name); m.use_nodes=True; nt=m.node_tree; b=nt.nodes['Principled BSDF']; b.inputs['Roughness'].default_value=rough; b.inputs['Specular IOR Level'].default_value=spec
+    for k,i in(('col','Base Color'),)+((('em','Emission Color'),) if emit else ()): at=nt.nodes.new('ShaderNodeAttribute'); at.attribute_name=k; nt.links.new(at.outputs['Color'],b.inputs[i])
+    b.inputs['Emission Strength'].default_value=emit; return m
+def verts(o): co=np.empty(len(o.data.vertices)*3,'f'); o.data.vertices.foreach_get('co',co); return co.reshape(-1,3)
+def paint(o,k,C): a=o.data.attributes.new(k,'FLOAT_COLOR','POINT'); a.data.foreach_set('color',np.concatenate([C,np.ones((len(C),1))],-1).astype('f').ravel())
+def ramp(l,xs,cols): return np.stack([np.interp(l,xs,c) for c in zip(*cols)],-1)
+def annulus(rs,col,alp,M,center,n=720,glow=.0): # 天然星环：rs 半径，col 颜色，alp 不透明度，都逐圈给定
+    m=bpy.data.materials.new('ring'); m.use_nodes=True; nt=m.node_tree; nt.nodes.clear(); N=nt.nodes.new; l=nt.links.new; c=N('ShaderNodeAttribute'); c.attribute_name='col'; a=N('ShaderNodeAttribute'); a.attribute_name='al'
+    d=N('ShaderNodeBsdfDiffuse'); t=N('ShaderNodeBsdfTranslucent'); mx=N('ShaderNodeMixShader'); mx.inputs[0].default_value=.4; tr=N('ShaderNodeBsdfTransparent'); m2=N('ShaderNodeMixShader'); o=N('ShaderNodeOutputMaterial'); e=N('ShaderNodeEmission'); e.inputs['Strength'].default_value=glow; ad=N('ShaderNodeAddShader')
+    for q in(d,t,e): l(c.outputs['Color'],q.inputs['Color'])
+    l(d.outputs[0],mx.inputs[1]); l(t.outputs[0],mx.inputs[2]); l(mx.outputs[0],ad.inputs[0]); l(e.outputs[0],ad.inputs[1]); l(a.outputs['Fac'],m2.inputs[0]); l(tr.outputs[0],m2.inputs[1]); l(ad.outputs[0],m2.inputs[2]); l(m2.outputs[0],o.inputs['Surface'])
+    th=np.arange(n)/n*2*np.pi; v=(rs[:,None,None]*np.stack([np.cos(th),np.sin(th),0*th],-1)).reshape(-1,3)@M.T+np.array(center); i=np.arange(len(rs)*n).reshape(len(rs),n); j=np.roll(i,-1,1)
+    ob=mesh('ring',v,np.stack([i[:-1],j[:-1],j[1:],i[1:]],-1).reshape(-1,4),m,True); paint(ob,'col',np.repeat(col,n,0)); q=ob.data.attributes.new('al','FLOAT','POINT'); q.data.foreach_set('value',np.repeat(alp,n).astype('f')); return ob
+def cyl(o,ax,z0,z1,r,m,n=24): return lathe(o,ax,[(.001,z0),(r,z0),(r,z1),(.001,z1)],m,n,False)
+def truss(a,b,w,k,bw,m): # 方形桁架：四根主梁加斜撑
+    a,b=np.asarray(a,float),np.asarray(b,float); _,p,q=basis(b-a); c=[p*x+q*y for x,y in((1,1),(1,-1),(-1,-1),(-1,1))]; P=[[a+(b-a)*t+e*w/2 for e in c] for t in np.linspace(0,1,k+1)]; A,B=[],[]
+    for i in range(k):
+        for j in range(4): A+=[P[i][j],P[i][j],P[i][j]]; B+=[P[i+1][j],P[i+1][(j+1)%4],P[i][(j+1)%4]]
+    beam(A,B,bw,m)
+def skin(o,ax,z0,z1,r,n,m,sz=1,ml=None,nl=0): # 圆柱舱段表面的管线、盒子和舷窗
+    ax,p,q=basis(ax)
+    for k,mm,l in((n,m,0),(nl,ml,1)):
+        if not k: continue
+        t=rng.integers(0,24,k)/24*2*np.pi if l else rng.uniform(0,2*np.pi,k); d=np.cos(t)[:,None]*p+np.sin(t)[:,None]*q; z=rng.uniform(z0,z1,k); s=np.stack([np.full(k,.035),np.full(k,.03),rng.uniform(.03,.10,k)],-1) if l else np.stack([rng.gamma(2,.05,k)+.02,rng.gamma(2,.025,k)+.02,rng.gamma(2,.07,k)+.02],-1)
+        boxes('sk',np.asarray(o,float)+ax*z[:,None]+d*(r+(.02 if l else 0)),s*sz,np.cross(d,ax),d,np.tile(ax,(k,1)),mm)
+def panel(c,p,q,w,h,m,md,k=4): # 一片太阳能板或散热板：p 长边方向，q 短边方向
+    p,q=norm(p),norm(q); n=np.cross(p,q); x=(np.arange(k)-(k-1)/2)*w/k; boxes('pn',np.asarray(c,float)+x[:,None]*p,np.tile([w/k*.93,h,.03],(k,1)),np.tile(p,(k,1)),np.tile(q,(k,1)),np.tile(n,(k,1)),m); beam([np.asarray(c,float)-p*w/2],[np.asarray(c,float)+p*w/2],.05,md)
 exec(open(os.path.join(HERE,which+'.py'),encoding='utf8').read())
 # 镜头和灯挂在同一个支架上，支架绕自转轴转
 rig=bpy.data.objects.new('rig',None); sc.collection.objects.link(rig)
