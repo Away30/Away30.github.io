@@ -126,6 +126,7 @@ const tickets = async () => {
   ok('票根：原照片不显示也不下载', !got.length && await p.evaluate(() => [...document.querySelectorAll('.ap-raw')].every((e) => !e.offsetHeight)), got.join());
   const need = ['earth', 'river', 'galaxy', 'spider', 'atom'], miss = need.filter((n) => !existsSync(join(ROOT, 'img/film', `${n}.webp`)));
   const shown = await p.evaluate(() => [...document.querySelectorAll('.ap-film')].filter((i) => i.naturalWidth > 0).length); ok(`票根：票面图显示 ${need.length - miss.length} 张${miss.length ? `（还缺 ${miss.join('、')}）` : ''}`, shown === need.length - miss.length, shown);
+  ok('票根：票面图没有单独合成一层（否则高清屏会糊）', await p.evaluate(() => [...document.querySelectorAll('.ap-film')].every((i) => { const s = getComputedStyle(i); return s.willChange === 'auto' && s.transform.startsWith('matrix('); })));
   await p.evaluate(() => { window.AwayVoyage.go('/tags/'); }); await p.waitForTimeout(300); await idle(p); ok('票根：离开后收干净、没有报错', await p.evaluate(() => !document.querySelector('.ap-ticket')) && !errors.length, errors.join()); await x.close();
 };
 // ---- 降级：没有脚本、没有画布时，底图仍是星球

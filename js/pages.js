@@ -68,7 +68,7 @@
   }
 
   // 电影票根博物馆：一部电影一张票，票面是一张合成插画（img/film/ 下，一部一张），跟着鼠标或滚动轻微移动
-  var ART = [[/流浪地球/, 'earth'], [/满江红/, 'river'], [/银河护卫队/, 'galaxy'], [/蜘蛛侠/, 'spider'], [/奥本海默/, 'atom']];
+  var ART = [[/流浪地球/, 'earth'], [/满江红/, 'river'], [/银河护卫队/, 'galaxy'], [/蜘蛛侠/, 'spider'], [/奥本海默/, 'atom', ' ap-mono']]; // 第三项是票面的附加样式
   var SEEN = /^(观于)\s*(\d{4}\.)\s*(\d.*)$/; // 每部电影都要有这一行，它印在副券上
   function films(body) {
     var bs = blocks(body, 'h2', /^H[12]$/), cards = [];
@@ -91,14 +91,14 @@
       if (art) {
         raw.hidden = true; // 原照片留在页面里但不显示；去掉懒加载标记，否则站内换页时会被当成“已经看到”而全部下载
         Array.prototype.forEach.call(raw.querySelectorAll('img'), function (i) { i.removeAttribute('lazyload'); });
-        var pic = el('a', 'ap-art ap-ui'), src = '/img/film/' + art[1]; pic.href = src + '.webp'; pic.setAttribute('data-fancybox', 'ap-film'); pic.setAttribute('aria-label', '看大图');
+        var pic = el('a', 'ap-art ap-ui' + (art[2] || '')), src = '/img/film/' + art[1]; pic.href = src + '.webp'; pic.setAttribute('data-fancybox', 'ap-film'); pic.setAttribute('aria-label', '看大图');
         var im = el('img', 'ap-film'); im.alt = '《' + b.h.textContent.replace(/[《》]/g, '').trim() + '》插画'; im.loading = 'lazy'; im.decoding = 'async'; im.onerror = function () { im.remove(); pic.removeAttribute('href'); pic.removeAttribute('data-fancybox'); }; im.src = src + '.webp'; pic.appendChild(im); // 图还没到位时留一块空票面，版面不跳
         pic.appendChild(el('i', 'ap-foil')); pic.appendChild(el('i', 'ap-glare')); main.appendChild(pic); tilt(pass);
       }
       stub.appendChild(el('i', 'ap-seal')); card.appendChild(pass); card.appendChild(raw); card.appendChild(text); cards.push({ id: b.h.id, n: card });
     });
     function find(id) { return (cards.filter(function (c) { return id && c.id === id; })[0] || {}).n; }
-    tocMark(function () { var at = cards[0]; cards.forEach(function (c) { if (c.n.getBoundingClientRect().top < 130) { at = c; } }); return at.id; });
+    tocMark(function () { var at = cards[0], line = Math.min(300, window.innerHeight * .4); cards.forEach(function (c) { if (c.n.getBoundingClientRect().top < line) { at = c; } }); return at.id; }); // 票升到屏幕上部就算读到它了
     tocJump(find); var open = find(idIn(window.location.hash)); if (open) { open.scrollIntoView({ behavior: 'instant' }); }
   }
   // 票面倾斜：电脑跟鼠标，手机跟滚动位置
