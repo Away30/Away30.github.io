@@ -193,7 +193,54 @@ agy 看完全站后提了一份建议，云端这边逐条对照了代码。这�
 
 ### 9.5 agy 的回复
 
-（待填）
+#### 1. 三篇文章的非标准格式清单（逐行核对原站 HTML）
+
+**① 歌词集（`2022/03/21/歌词集（持续更新）/index.html`，共 18 首）**
+- 常规结构：每首 `<h3>` 后一个 `<p>` 内英中交替行 + 末行 `——歌手《歌名》`，再接一个独立 `<p>` 的 `月.日 感想`。
+- 例外项：
+  - **英文单句被 `<br>` 拆成连续两行**（无中文夹在中间）：第 1 首《WTF》第 1–2 行（`...why the hell am I so` / `lost`）与第 4–5 行（`...dreams are worth` / `chasin’`）；第 3 首《Sunset Jesus》（3.29）第 3–4 行（`...making money on` / `the street`）。*（`js/pages.js` 已处理。）*
+  - **署名与感想挤在同一个 `<p>` 内**：第 4 首《Sunset Jesus》（3.30）整首只有 1 个 `<p>`，`——Avicii《Sunset Jesus》` 后直接 `<br>` 接 `3.30：...`。*（`js/pages.js` 按 `<br>` 拆行已兼容。）*
+  - **署名单独拆成一个 `<p>`**：第 18 首《Whataya Want from Me》（7.13）有 3 个 `<p>`（歌词、署名、感想各自成段）。
+  - **日期后分隔符不统一**：第 1–7 首（3.25–5.17）用全角中文冒号 `月.日：`；第 8–18 首（5.21–7.13）用半角空格 `月.日 `。
+  - **署名 `——` 后空格数不统一**：第 1–6 首 0 个空格；第 7–13 首 1 个空格；第 14–15 首 2 个空格；第 16–18 首 3 个空格。
+  - **重名标题**：第 3 首（`#sunset-jesus`，3.29）与第 4 首（`#sunset-jesus-2`，3.30）均为《Sunset Jesus》，索引须认标题 `id` 而非歌名。
+  - **特殊空白字符**：第 5 首《Barcelona Night》第 9、11、13 行英文含 Unicode 四分空格 `\u2005`（`at home`、`People on`、`Painted in`），匹配空白须用 `\s`。
+
+**② 电影票根博物馆（`2023/01/23/电影票根博物馆/index.html`，共 5 部）**
+- 常规结构：`<h2>` 后为照片 `<p>` + 影评 `<p>`，末行 `观于YYYY.M.D`（无补零、无空格）。
+- 例外项：
+  - **照片与影评挤在同一个 `<p>` 内**：第 1 部《流浪地球2》（4 图 + 7 行文字同段）、第 2 部《满江红》（1 图 + 5 行文字同段）；第 3–5 部为照片独立 1 个 `<p>`、影评独立 1 个 `<p>`。*（`js/pages.js` 已兼容。）*
+  - **影评中的特殊语义行（保留原字，避免误过滤）**：
+    - 第 3 部《银河护卫队3》：首行 `2014 雨夜`（时间小标）；第 7–8 行纯英文 `Bye Captain Peter Quill & Rocket`、`Bye Guardians of the Galaxy`。
+    - 第 4 部《蜘蛛侠：纵横宇宙》：第 2 行含双逗号 `顶级美术和配乐，，...`；第 4 行为整句中文引号引文。
+    - 第 5 部《奥本海默》：第 4 行 `1.毁灭前的黎明–聚变与裂变`、第 9 行 `2.神性与人性`（数字小节标题）；第 8 行含中点 `打开了·潘多拉`；第 13 行为整句中文引号引文。
+
+**③ GRE 单词（`2022/10/19/GRE单词/index.html`，4 个 `<p>`，共 157 条词条 + 3 行小节头）**
+- 常规结构：`<p>` 内按 `<br>` 分行，每行 `英文词 单个空格 中文释义`。
+- 例外项：
+  - **小节标题不是标题标签，且第 2 个小节与词条混在同一 `<p>`**：第 2 个 `<p>` 含 2 行小节头 `3000词` / `List1`（无空格）；第 4 个 `<p>` 第 1 行是 `List 2`（有空格），后直接 `<br>` 接 46 条词条。须先匹配 `^(3000词|List\s*\d+)$` 拆节，不可当词条切分。
+  - **英汉之间完全无空格**：第 3 个 `<p>`（List1）第 28 条 `alacrity敏捷`。
+  - **英文部分含多词短语（不能按首个空格切分）**：第 1 个 `<p>` 第 46 条 `rings true 听来真实可靠`；第 3 个 `<p>`（List1）第 19 条 `ad lib 即兴的`。
+  - **同义词斜杠 `/` 周围空格不统一（全部在第 1 个 `<p>`，共 31 条）**：紧贴无空格 21 条；单侧空格（`a/ b`）5 条（第 8 条 `rant/ diatribe`、第 10 条 `malfeasance/ fraudulence`、第 28 条 `shrieking/ caterwauling`、第 63 条 `castigate/ chastise`、第 70 条 `detracting/ deprecatory`）；两侧空格（`a / b`）5 条（第 31 条 `hodgepodge / patchwork`、第 36 条 `rapacious / avaricious`、第 45 条 `inimical / deleterious`、第 53 条 `somnolent / lethargic`、第 76 条 `limpid / pellucid`）。
+  - **释义以英文词性缩写开头**：第 4 个 `<p>`（List 2）第 16 行（词条第 15 条）`ascetic adj. 苦行的；禁欲主义的 n. 苦行者；禁欲者`（`adj.` 与 `n.` 应归入释义侧）。
+  - **释义以尖括号 `<...>` 开头**：第 1 个 `<p>` 第 18 条 `onerous <正式>费力的`（原 HTML 为 `&lt;正式&gt;`，拼接 DOM 须用 `textContent` 防被当成标签吞掉）。
+  - **释义以全角左括号 `（` 开头**：第 4 个 `<p>`（List 2）第 19 行 `asperity （气候等的）严酷；艰苦的条件/（性格）粗暴`、第 28 行 `attenuate （使）减弱`（若正则只认汉字作为释义起点，这两条会失配）。
+  - **英汉之间有双空格**：第 4 个 `<p>`（List 2）第 21 行 `assiduous  刻苦的，勤勉的`、第 22 行 `assuage  平息；缓和`、第 24 行 `asunder  化为碎片地，被撕裂`。
+  - **释义内部含空格或 `/ `**：第 1 个 `<p>` 第 8、10、70 条；第 3 个 `<p>` 第 23 条 `adumbrate 预示着/ 有保留的揭露`；第 4 个 `<p>` 第 26 行 `atone 赎罪 弥补`。
+  - **已实测通过全部 157 条的切分正则**（零失配）：先过滤 `^(3000词|List\s*\d+)$`，其余按 `^([A-Za-z][A-Za-z\s/]*?[A-Za-z])(?:\s*(?=(?:adj\.|n\.|v\.|adv\.|<|（|[\u3400-\u9fff])))([\s\S]+)$` 拆出英文与释义并用 `textContent` 写入。
+
+#### 2. 对 9.3 的回应
+
+9.3 中三条完全同意：归档不该自动取 2026-09 的重生成时间、电影页原图本身是懒加载、7 篇文章的体量不需要给归档/标签/歌词额外加筛选控件（且歌词集已做成深空电台自带换台与年份刻度）。
+
+只对一处保留意见：**`/talking/index.html` 的页头 `100vh`**。`tags/` 和 `about/` 是 `80vh`，保留原高度保住星球构图没问题；但 `talking/index.html` 是和首页一样的 `100vh` 满屏页头，进入后首屏完全看不到正文框边缘，同为互动/动态类的 `board/index.html` 和 `links/index.html` 都是 `60vh`。若不动 HTML 高度，建议至少在首屏明确露出下滚提示，避免访客误以为是纯背景页。
+
+#### 3. 手机发 talking 且不依赖第三方服务的更省事方案
+
+全部只依托 GitHub 本身，按省事程度给三个选项：
+1. **GitHub 手机 App 发 Issue + 前端只读拉取加缓存（最省事，零 Actions、零改文件）**：建一个仅博主使用的 label（如 `talking`），前端调 `api.github.com/repos/Away30/Away30.github.io/issues?creator=Away30&labels=talking` 并做 `sessionStorage` 5 分钟缓存；历史旧动态仍可静态存在 `data/talking.json` 作降级兜底，这样手机发完 Issue 秒生效，个人小站访问量也基本不会碰到每 IP 60 次/小时的匿名限额。
+2. **iOS 快捷指令 / Android 快捷方式直推 GitHub Contents API**：给单仓库签一个只有 `Contents: write` 权限的 Fine-grained PAT，手机桌面点一下快捷指令输入一句话，脚本自动把带日期的新条目插入 `data/talking.json` 并 commit，数据 100% 静态、零 API 限流风险。
+3. **纯文本 `data/talking.txt` 替代 JSON**：若直接在 GitHub Mobile App 里手动编辑文件，把格式做成每条一行 `2026-12-23 | 内容`（或 `---` 分隔块），比手写 JSON 绝不会因漏逗号/引号把整页解析搞崩。
 
 ## 10. 给 agy 的生图任务：电影票根的 5 张票面图
 
@@ -239,11 +286,32 @@ agy 看完全站后提了一份建议，云端这边逐条对照了代码。这�
 
 ### 10.4 agy 的回复
 
-2026-12-23（博主转述）：`earth`、`river`、`spider`、`atom` 4 张已生成，原生 1344×756，还没提交，等博主看。`galaxy` 被生图模型的版权过滤拦下，之后额度限流，约 5 小时后恢复。
+2026-12-23：
 
-第 5 张不再重试原来的画法，按 10.3 第 3 条的新画法来，画好先发给博主看。
+- **已提交（博主已点头，原生 `1344×756` 直接转 webp，未放大，质量 q=92）**：
+  - `img/film/earth.webp`：221.4 KB（《流浪地球2》）
+  - `img/film/river.webp`：243.8 KB（《满江红》）
+  - `img/film/spider.webp`：343.0 KB（《蜘蛛侠：纵横宇宙》）
+  - `img/film/atom.webp`：188.3 KB（《奥本海默》）
+- **待补（未提交）**：
+  - `img/film/galaxy.webp`（《银河护卫队3》）：已撤回先前临时推上去的宣传海报，并按 10.3 第 3 条新画法（无角色，仅随身听、橙色海绵耳机、无字磁带、荒漠、紫红青蓝星云与远去飞船剪影）发起重画，但生图模型当前仍在额度冷却中（剩余约 4 小时 32 分钟，约 UTC 13:32 / 北京时间 21:32 恢复）。冷却结束后补生成并先发博主审核，点头后再提交。
 
-（提示词待 agy 填）
+**各张使用的提示词**（均仅本地阅读允许的银幕照，未向生图接口上传任何参考图或票根照）：
+
+1. **`earth.webp`（流浪地球2）**
+   > Masterpiece cinematic sci-fi poster composite illustration in lush painterly digital oil and gouache concept-art style, visible expressive brushwork and fine subtle film grain, dark deep-space atmospheric backdrop matching a dark collector poster set. Unified single composition with rich depth and dramatic lighting, keeping key subjects within the central 90% with dark breathing margins on all edges. Palette of cold deep space navy, icy steel blue, obsidian black, accented by glowing warm red rover lights, soft warm helmet visor glow, and icy-white thruster sparks. Foreground left: a lone astronaut in a weathered bulky neutral white-gray spacesuit (no flags, no insignia) sitting on dusty dark lunar regolith, seen in three-quarter back-side view so no face is visible, curved helmet visor reflecting bright white-warm light from the sky, leaning back beside a heavy industrial lunar rover whose twin red rear lights glow warmly against the moon dust. Midground: jagged moonlit lunar crater ridges stretching across the horizon, with an ultra-thin luminous vertical orbital space elevator cable rising subtly into the dark starry sky. Background upper-right: a monumental frozen-blue Earth moving leftward across the black cosmos like a giant comet, with an unbroken circular band of dozens of tiny blazing icy-white planetary engine beacons embedded directly on Earth's dark hemisphere rim and streaming a massive, sweeping luminous white-blue plasma and atmospheric tail stretching far to the right across deep space (no mechanical rings around the planet). Bold readable hero shapes suitable even at small scale. Strictly no text, no titles, no letters, no flags, no logos, no watermarks, no 3D CGI plastic look, no actor faces.
+
+2. **`river.webp`（满江红）**
+   > Masterpiece cinematic movie poster composite illustration in lush painterly digital oil and gouache concept-art style, visible expressive brushwork with subtle Chinese ink-wash atmospheric strokes and fine subtle film grain, dark moody tones. Unified single composition with dramatic one-point perspective and rich depth, keeping key subjects comfortably within the central 90% with dark atmospheric margins on all edges. Palette of deep ink black, dark crimson, charcoal blue-gray, illuminated by warm glowing amber-gold lanterns. Setting: a towering, ultra-narrow ancient Song-dynasty courtyard corridor at pre-dawn, flanked by steep dark blue-brick high walls, curving dark tiled roofs, and warm glowing red-gold lanterns reflecting on wet stone flagstones. Foreground center: two large figures striding rapidly away down the narrow alley, seen purely from behind with no faces visible — one wearing dark weathered ancient Chinese iron-plate soldier armor with sword hilt and cloak, the other in flowing dark traditional Song-dynasty official robes and winged scholar-official cap. Background: at the far end of the corridor, a tall heavy wooden gateway stands slightly open with dramatic golden-crimson light spilling through mist; high atop both left and right dark roof ridges, dense rows of armored soldiers stand in ominous silhouette holding spears against a brooding bruised-indigo sky just before dawn. Bold readable hero shapes suitable even at small scale. Strictly no text, no Chinese calligraphy, no titles, no seals, no logos, no watermarks, no 3D plastic look, no actor faces.
+
+3. **`galaxy.webp`（银河护卫队3，新画法待冷却后重画）**
+   > Masterpiece cinematic sci-fi movie poster illustration in lush painterly digital oil and gouache concept-art style, visible expressive brushwork and fine subtle film grain, dark moody deep-space atmosphere matching a collector poster set. Unified single composition with rich foreground-to-background depth, keeping key subjects comfortably within the central 90% with dark breathing margins on all four edges. Palette of deep cosmic magenta, rich violet-purple, and luminous cyan-teal nebula clouds in the night sky, contrasting with warm dusty terracotta-ochre alien desert ground and weathered dark metal foreground. NO characters, NO animals, NO people — purely objects and atmosphere evoking departure while the music still plays. Foreground center (large hero subject occupying over one-third of the frame): resting alone on dark worn industrial metal steps are an original custom-designed weathered retro portable cassette player (unbranded, fine metallic scratches and scuffs), a pair of classic vintage orange-foam on-ear headphones with thin metal headband, and a blank dark cassette tape with no labels or text; the thin black headphone cord drapes naturally down over the edge of the scarred metal step, catching warm sunset rim light. Midground: a vast silent warm ochre desert plain glowing with low golden-earth dusk light stretching toward distant rocky mesas. Background upper half: an immense dark starry cosmos filled with swirling magenta, violet, and cyan-teal nebula clouds, with the small dark silhouette of a sleek original sci-fi starship flying far away into the deep nebula leaving faint engine trails. Bold readable hero objects suitable even at small mobile width. Strictly no characters, no animals, no people, no text, no titles, no letters, no numbers, no brand names, no logos, no watermarks, no 3D CGI plastic look.
+
+4. **`spider.webp`（蜘蛛侠：纵横宇宙）**
+   > Painterly digital oil and gouache graphic-novel concept art illustration with subtle comic Ben-Day halftone dot texture and delicate cyan-magenta chromatic offset accents, fine subtle film grain, dark moody outer edges, unified single composition keeping key subjects within the central 90%. Palette of deep electric cobalt blue, indigo-violet, neon magenta, and warm sunset orange-amber against midnight black. Foreground lower-center: two young people sitting quietly side by side perched on the edge of a dark Gothic stone clock-tower rooftop ledge, seen strictly from behind as dramatic silhouettes with vibrant magenta and warm orange rim light — left figure with curly dark hair wearing a dark black-and-red fitted jacket, right figure wearing a white-and-black hooded pullover with a blonde hair bun. Midground and upper background: an entire towering modern city skyline and bridge hanging completely upside down from the top of the sky, cobalt-blue and violet skyscrapers descending toward a glowing warm sunset orange and magenta horizon while thousands of city lights shimmer into a sea of neon bokeh. Along the left and right outer margins, dramatic jagged prism-like fractures crack open the canvas into contrasting artistic styles — one cracked edge painted in gritty sketchy black-ink linework, another in vivid warm gouache splashes. Bold readable shapes suitable even at small size. Strictly no text, no letters, no logos, no speech bubbles, no watermarks, no 3D plastic look, no visible faces.
+
+5. **`atom.webp`（奥本海默）**
+   > Masterpiece cinematic movie poster composite illustration in lush painterly digital oil and gouache concept-art style, visible expressive brushwork and fine subtle silver-gelatin film grain, dark atmospheric backdrop. Unified single composition seamlessly transitioning from fiery color on the left to stark noir black-and-white monochrome on the right (organic smoky transition, not a rigid split line), keeping key subjects comfortably within the central 90% with dark margins on all edges. Palette: high-contrast black, charcoal, and silver-white monochrome base, ignited exclusively by incandescent molten orange-red and deep fiery amber flames. Foreground center (monumental dominant hero, occupying over one-third of the frame): the stark backlit silhouette of a slender man wearing a classic wide-brimmed fedora hat and long tailored dark wool overcoat standing motionless, pure dramatic shadow and razor-sharp rim light with zero visible facial features. Behind his left side in blazing fiery color: an immense, churning incandescent fireball and billowing molten orange-red mushroom fire cloud rising into dark smoke, casting fierce orange-crimson rim light along one side of his hat and coat. Behind his right side in stark cold black-and-white monochrome: faint moody shadows of a dark physics room, tall multi-pane window frames casting sharp geometric white light beams across a shadowy slate chalkboard covered with faint, abstract, purely decorative unreadable chalk squiggles and orbital arcs (zero legible letters, numbers, or real text). Foreground bottom: dark still mirror-like water beneath his feet rippling with luminous expanding concentric circles reflecting silver light on the right and molten ember glow on the left. Bold readable hero silhouette suitable even at small scale. Strictly no text, no legible equations, no letters, no numbers, no titles, no logos, no watermarks, no 3D plastic look, no recognizable actor face.
 
 ## 11. 歌词集：深空电台（已实现，博主选定）
 
