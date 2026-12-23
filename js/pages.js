@@ -1,5 +1,5 @@
 /*
- * 栏目换装。目前只有一篇：歌词集 → 深空电台（日期就是频率，一首歌一个台）。
+ * 栏目换装，目前两篇：电影票根博物馆 → 一部电影一张票；歌词集 → 深空电台（日期就是频率，一首歌一个台）。
  * 只搬动和包裹原有节点，不改一个字；格式认不出来、样式没加载到、没有脚本时，看到的都是原页面。
  * 由 js/cyberpunk.js 加载；站内换页后 js/voyage.js 再调用一次 AwayPages.run()。
  */
@@ -20,6 +20,7 @@
     });
     return out.filter(function (l) { return l.length; });
   }
+  function plain(nodes) { return nodes.every(function (n) { return n.nodeName === 'P'; }); } // 夹了列表、引用、代码块就不换装，免得漏掉内容
   function textOf(line) { return line.map(function (n) { return n.textContent; }).join('').trim(); }
   // 按标题切块：标题 + 它后面到下一个标题之前的兄弟节点
   function blocks(body, tag, stop) {
@@ -43,6 +44,77 @@
     alive.push(function () { on = false; io.disconnect(); document.removeEventListener('visibilitychange', wake); });
   }
 
+  // 目录插件按标题的位置猜“读到哪了”，标题包进别的盒子后会猜错，这里按 pick() 给出的标题 id 改回来
+  function idIn(h) { return decodeURIComponent((h || '').replace(/^#/, '')); }
+  function tocMark(pick) {
+    var list = document.getElementById('toc-body');
+    if (!list) { return function () {}; }
+    function fix() {
+      var id = pick(), links = Array.prototype.slice.call(list.querySelectorAll('.tocbot-link')), want = id && links.filter(function (a) { return idIn(a.getAttribute('href')) === id; })[0];
+      if (!want || want.classList.contains('tocbot-active-link')) { return; }
+      links.forEach(function (a) { a.classList.toggle('tocbot-active-link', a === want); a.parentNode.classList.toggle('is-active-li', a === want); });
+      Array.prototype.forEach.call(list.querySelectorAll('.tocbot-is-collapsible'), function (l) { l.classList.toggle('tocbot-is-collapsed', !l.contains(want)); });
+    }
+    var mo = new MutationObserver(fix); mo.observe(list, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] }); alive.push(function () { mo.disconnect(); });
+    return fix;
+  }
+  // 点目录：to(id) 给出要滚到的盒子，给不出就照原来的走
+  function tocJump(to) {
+    function go(e) {
+      var a = e.target.closest && e.target.closest('a[href^="#"]'), n = a && to(idIn(a.getAttribute('href'))); if (!n) { return; }
+      e.preventDefault(); e.stopPropagation(); history.replaceState(history.state, '', a.getAttribute('href')); n.scrollIntoView({ behavior: still.matches ? 'instant' : 'smooth' });
+    }
+    document.addEventListener('click', go, true); alive.push(function () { document.removeEventListener('click', go, true); });
+  }
+
+  // 电影票根博物馆：一部电影一张票，票面是一张合成插画（img/film/ 下，一部一张），跟着鼠标或滚动轻微移动
+  var ART = [[/流浪地球/, 'earth'], [/满江红/, 'river'], [/银河护卫队/, 'galaxy'], [/蜘蛛侠/, 'spider'], [/奥本海默/, 'atom']];
+  var SEEN = /^(观于)\s*(\d{4}\.)\s*(\d.*)$/; // 每部电影都要有这一行，它印在副券上
+  function films(body) {
+    var bs = blocks(body, 'h2', /^H[12]$/), cards = [];
+    if (!bs.length || !bs.every(function (b) { return plain(b.rest) && linesOf(b.rest).some(function (l) { return SEEN.test(textOf(l)); }); })) { return; }
+    body.classList.add('ap-films');
+    bs.forEach(function (b) {
+      var shots = [], text = el('div', 'ap-text'), stub = el('div', 'ap-stub'), art = ART.filter(function (a) { return a[0].test(b.h.textContent); })[0];
+      linesOf(b.rest).forEach(function (l) {
+        var img = l.length === 1 && (l[0].nodeName === 'IMG' ? l[0] : l[0].querySelector && l[0].querySelector('img')), t = textOf(l);
+        if (img) { shots.push(l[0]); return; }
+        var m = SEEN.exec(t);
+        if (m) {
+          var s = el('p', 'ap-stamp');
+          m.slice(1).forEach(function (x) { s.appendChild(txt('span', '', x.trim())); }); stub.appendChild(s); return;
+        }
+        text.appendChild(el('p', /^\d{4}\s\S{1,8}$/.test(t) ? 'ap-when' : /^\d\.\D/.test(t) ? 'ap-sub' : /^“.*”$/.test(t) ? 'ap-quote' : '', l));
+      });
+      var raw = el('div', 'ap-raw', shots), card = el('section', 'ap-ticket'), main = el('div', 'ap-main', [b.h]), pass = el('div', 'ap-pass', [main, stub]);
+      b.rest[0].parentNode.insertBefore(card, b.rest[0]); b.rest.forEach(function (p) { p.remove(); });
+      if (art) {
+        raw.hidden = true; // 原照片留在页面里但不显示；去掉懒加载标记，否则站内换页时会被当成“已经看到”而全部下载
+        Array.prototype.forEach.call(raw.querySelectorAll('img'), function (i) { i.removeAttribute('lazyload'); });
+        var pic = el('a', 'ap-art ap-ui'), src = '/img/film/' + art[1]; pic.href = src + '.webp'; pic.setAttribute('data-fancybox', 'ap-film'); pic.setAttribute('aria-label', '看大图');
+        var im = el('img', 'ap-film'); im.alt = '《' + b.h.textContent.replace(/[《》]/g, '').trim() + '》插画'; im.loading = 'lazy'; im.decoding = 'async'; im.onerror = function () { im.remove(); pic.removeAttribute('href'); pic.removeAttribute('data-fancybox'); }; im.src = src + '.webp'; pic.appendChild(im); // 图还没到位时留一块空票面，版面不跳
+        pic.appendChild(el('i', 'ap-foil')); pic.appendChild(el('i', 'ap-glare')); main.appendChild(pic); tilt(pass);
+      }
+      stub.appendChild(el('i', 'ap-seal')); card.appendChild(pass); card.appendChild(raw); card.appendChild(text); cards.push({ id: b.h.id, n: card });
+    });
+    function find(id) { return (cards.filter(function (c) { return id && c.id === id; })[0] || {}).n; }
+    tocMark(function () { var at = cards[0]; cards.forEach(function (c) { if (c.n.getBoundingClientRect().top < 130) { at = c; } }); return at.id; });
+    tocJump(find); var open = find(idIn(window.location.hash)); if (open) { open.scrollIntoView({ behavior: 'instant' }); }
+  }
+  // 票面倾斜：电脑跟鼠标，手机跟滚动位置
+  function tilt(p) {
+    var tx = 0, ty = 0, x = 0, y = 0, h = 0, th = 0, shown = '';
+    if (still.matches) { return; }
+    p.addEventListener('pointermove', function (e) { if (e.pointerType === 'touch') { return; } var r = p.getBoundingClientRect(); tx = clamp((e.clientX - r.left) / r.width * 2 - 1, -1, 1); ty = clamp((e.clientY - r.top) / r.height * 2 - 1, -1, 1); th = 1; });
+    p.addEventListener('pointerleave', function () { th = 0; });
+    loop(p, function (dt) {
+      if (!th) { var r = p.getBoundingClientRect(); ty = clamp((r.top + r.height / 2 - innerHeight / 2) / innerHeight * 1.5, -1, 1); tx = -ty * .55; }
+      var k = 1 - Math.exp(-dt / 140); x += (tx - x) * k; y += (ty - y) * k; h += (th - h) * k;
+      var v = x.toFixed(3) + '|' + y.toFixed(3) + '|' + h.toFixed(2); if (v === shown) { return; } shown = v;
+      p.style.setProperty('--x', x.toFixed(3)); p.style.setProperty('--y', y.toFixed(3)); p.style.setProperty('--h', h.toFixed(2));
+    });
+  }
+
   // 歌词集 → 深空电台：日期就是频率，一首歌一个台；每条山脊由那句歌词的字母算出来
   function ridgeOf(t, max) { // 一句歌词 → PTS 个高度
     var n = PTS, out = new Float32Array(n), w = clamp(t.length / max, .30, 1) * .86, i, j;
@@ -58,7 +130,7 @@
   function garble(t) { return t.replace(/\S/g, function () { return GLYPH[Math.random() * GLYPH.length | 0]; }); }
   function lyrics(body) {
     var bs = blocks(body, 'h3', /^H[123]$/);
-    if (!bs.length || !bs.every(function (b) { return linesOf(b.rest).some(function (l) { return /^——/.test(textOf(l)); }); })) { return; }
+    if (!bs.length || !bs.every(function (b) { return plain(b.rest) && linesOf(b.rest).some(function (l) { return /^——/.test(textOf(l)); }); })) { return; }
     body.classList.add('ap-lyrics');
     var air = el('div', 'ap-air'), first = bs[0].h.previousElementSibling, songs = [], year = null;
     if (!first || first.nodeName !== 'H2') { first = bs[0].h; } first.parentNode.insertBefore(air, first);
@@ -105,17 +177,7 @@
     function show() { songs.forEach(function (s, i) { hide(s.card, !all && i !== now); if (s.year) { hide(s.year, !all && s.year !== songs[Math.max(0, now)].year); } }); }
     function tune(i, quick) { goal = (i % N + N) % N; if (quick || still.matches) { pos = goal; vel = 0; } if (still.matches) { lock(goal); move(); draw(0); } }
     function mark(k) { line = k; songs[now].pairs.forEach(function (p, j) { p.classList.toggle('ap-on', j === k); }); songs[now].card.classList.toggle('ap-sing', k >= 0); }
-    // 目录高亮跟着正在播的歌（目录插件按标题位置猜，收起的标题会让它猜错）
-    var list = document.getElementById('toc-body');
-    function idOf(a) { return decodeURIComponent((a.getAttribute('href') || '').replace(/^#/, '')); }
-    function tocFix() {
-      if (!list || all || now < 0 || wrap.getBoundingClientRect().top > window.innerHeight * .6) { return; }
-      var links = Array.prototype.slice.call(list.querySelectorAll('.tocbot-link')), want = links.filter(function (a) { return idOf(a) === songs[now].h.id; })[0];
-      if (!want || want.classList.contains('tocbot-active-link')) { return; }
-      links.forEach(function (a) { a.classList.toggle('tocbot-active-link', a === want); a.parentNode.classList.toggle('is-active-li', a === want); });
-      Array.prototype.forEach.call(list.querySelectorAll('.tocbot-is-collapsible'), function (l) { l.classList.toggle('tocbot-is-collapsed', !l.contains(want)); });
-    }
-    if (list) { var mo = new MutationObserver(tocFix); mo.observe(list, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] }); alive.push(function () { mo.disconnect(); }); }
+    var tocFix = tocMark(function () { return all || now < 0 || wrap.getBoundingClientRect().top > window.innerHeight * .6 ? '' : songs[now].h.id; }); // 高亮正在播的歌
     function lock(i) { // 对准一个台：换歌词，乱码落定成字
       if (i === now) { return; }
       now = i; show(); hold = 0; settle = 1; var s = songs[i]; mark(-1);
@@ -137,12 +199,12 @@
     dial.addEventListener('keydown', function (e) { var k = { ArrowLeft: goal - 1, ArrowRight: goal + 1, Home: 0, End: N - 1 }[e.key]; if (k === undefined) { return; } e.preventDefault(); setAuto(false); tune(k); });
     air.addEventListener('click', function (e) { var p = e.target.closest('.ap-pair'); if (!p || all) { return; } var k = songs[now].pairs.indexOf(p); if (k >= 0) { mark(k); hold = 0; } });
     songs.forEach(function (s, i) { s.card.addEventListener('beforematch', function () { tune(i, true); lock(i); }); }); // 浏览器页内查找能直接找到没在播的歌
-    function byHash(h) { var id = decodeURIComponent(h.replace(/^#/, '')); for (var i = 0; i < N; i++) { if (id && (songs[i].h.id === id || songs[i].year && songs[i].year.id === id)) { // 点年份就停在那年第一首
+    function byHash(h) { var id = idIn(h); for (var i = 0; i < N; i++) { if (id && (songs[i].h.id === id || songs[i].year && songs[i].year.id === id)) { // 点年份就停在那年第一首
          setAuto(false); tune(i, true); lock(i); return true; } } return false; }
-    function reveal(soft) { wrap.scrollIntoView({ behavior: soft && !still.matches ? 'smooth' : 'instant' }); } // 目录和带锚点的链接都停在电台顶上，离顶栏的距离写在样式里
-    function toc(e) { var a = e.target.closest && e.target.closest('a[href^="#"]'); if (a && box.isConnected && byHash(a.getAttribute('href')) && !all) { e.preventDefault(); e.stopPropagation(); history.replaceState(history.state, '', a.getAttribute('href')); reveal(true); } }
+    function reveal() { wrap.scrollIntoView({ behavior: 'instant' }); } // 停在电台顶上，离顶栏的距离写在样式里
+    tocJump(function (id) { return box.isConnected && byHash(id) && !all ? wrap : null; });
     function hashed() { if (box.isConnected && byHash(window.location.hash) && !all) { reveal(); } }
-    document.addEventListener('click', toc, true); window.addEventListener('hashchange', hashed); alive.push(function () { document.removeEventListener('click', toc, true); window.removeEventListener('hashchange', hashed); });
+    window.addEventListener('hashchange', hashed); alive.push(function () { window.removeEventListener('hashchange', hashed); });
 
     function size() { var r = scope.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); W = r.width; H = r.height; cv.width = Math.round(W * d); cv.height = Math.round(H * d); ctx.setTransform(d, 0, 0, d, 0, 0); if (strip.children[1]) { step = strip.children[1].offsetLeft - strip.children[0].offsetLeft; } }
     var noise = new Float32Array(4096), i; for (i = 0; i < 4096; i++) { noise[i] = Math.random(); }
@@ -189,7 +251,7 @@
   // 光标附近的边框发亮（有鼠标的设备）
   if (matchMedia('(hover: hover)').matches) {
     document.addEventListener('pointermove', function (e) {
-      Array.prototype.forEach.call(document.querySelectorAll('.ap-radio, .ap-all .ap-song'), function (n) { var r = n.getBoundingClientRect(); if (e.clientY > r.top - 260 && e.clientY < r.bottom + 260) { n.style.setProperty('--gx', (e.clientX - r.left).toFixed(0) + 'px'); n.style.setProperty('--gy', (e.clientY - r.top).toFixed(0) + 'px'); } });
+      Array.prototype.forEach.call(document.querySelectorAll('.ap-radio, .ap-main, .ap-all .ap-song'), function (n) { var r = n.getBoundingClientRect(); if (e.clientY > r.top - 260 && e.clientY < r.bottom + 260) { n.style.setProperty('--gx', (e.clientX - r.left).toFixed(0) + 'px'); n.style.setProperty('--gy', (e.clientY - r.top).toFixed(0) + 'px'); } });
     }, { passive: true });
   }
 
@@ -201,12 +263,13 @@
   function run() {
     alive.splice(0).forEach(function (f) { f(); }); // 收掉上一页的监听和动画
     var body = document.querySelector('.markdown-body');
-    if (!body || !/歌词集/.test(decodeURIComponent(window.location.pathname)) || body.classList.contains('ap-lyrics')) { return; }
-    var go = function () { if (body.isConnected) { lyrics(body); } }, s = style();
+    var path = decodeURIComponent(window.location.pathname), dress = /电影票根/.test(path) ? films : /歌词集/.test(path) ? lyrics : null;
+    if (!body || !dress || /\bap-/.test(body.className)) { return; }
+    var go = function () { if (body.isConnected) { dress(body); } }, s = style();
     if (s.ready) { go(); } else { s.then(go, function () { /* 保持原页面 */ }); }
   }
-  function booted() { // 原站给标题加锚点图标时只认正文的直接子元素，歌名已经包进电台，这里补上
-    if (window.anchors && document.querySelector('.ap-lyrics')) { window.anchors.add('.ap-air h2, .ap-air h3'); }
+  function booted() { // 原站给标题加锚点图标时只认正文的直接子元素，歌名和片名已经包进别的盒子，这里补上
+    if (window.anchors && document.querySelector('.ap-lyrics, .ap-films')) { window.anchors.add('.ap-air h2, .ap-air h3, .ap-main h2'); }
   }
   window.AwayPages = { run: run, booted: booted }; run(); style().catch(function () { /* 保持原页面 */ }); // 样式先下载好，从别的栏目飞过来时不用等
 }());

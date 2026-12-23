@@ -576,7 +576,7 @@
         if (frame) { frame = frameNow(); }
         swap(d, target.href, opt.push); reading = to < 0 ? 1 : 0; dirty = true;
         var at = target.hash && document.getElementById(decodeURIComponent(target.hash.slice(1)));
-        if (at) { (at.closest('.ap-tuner') || at).scrollIntoView({ behavior: 'instant' }); } else { jump(y); } // 歌词集的歌名在电台里，停在电台顶上
+        if (at) { (at.closest('.ap-tuner, .ap-ticket') || at).scrollIntoView({ behavior: 'instant' }); } else { jump(y); } // 歌名在电台里、片名在票上，停在整块的顶上
         if (frame && !reduceMQ.matches && window.scrollY < 4) { morph(frame); } // 要落在页面中间时不做：框变高变矮会把滚动位置带偏
         void document.body.offsetHeight; // 让新内容先以透明状态排好版，再淡入
         root.classList.remove('voyage-swap', 'voyage-swap-all'); typeTitle();
