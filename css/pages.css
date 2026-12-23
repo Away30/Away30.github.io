@@ -1,0 +1,47 @@
+/* 栏目换装的样式，由 js/pages.js 按需加载 */
+/* ===== 歌词集：深空电台 ===== */
+/* 光标附近的边框发亮 */
+.ap-radio::before, .ap-all .ap-song::after { content: ""; position: absolute; inset: 0; z-index: 3; padding: 1px; pointer-events: none; border-radius: inherit; background: radial-gradient(300px circle at var(--gx, -400px) var(--gy, -400px), var(--cyber-cyan), transparent 70%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); opacity: .75; }
+
+/* 电台是一块深色屏幕，亮色模式下也不变白；下面的歌词跟着页面走 */
+html[data-user-color-scheme='light'] .ap-radio { --cyber-ink: #e6f4f4; --cyber-muted: #91a8b2; --cyber-dim: #526975; --cyber-cyan: #77f5e2; --cyber-orange: #ff9f55; --cyber-line-soft: rgba(145, 168, 178, .22); }
+.ap-lyrics { --ap-strong: #f4fcfa; --ap-warm: #ffd2ae; --ap-card: rgba(16, 28, 37, .8); --ap-note: rgba(255, 159, 85, .055); }
+html[data-user-color-scheme='light'] .ap-lyrics { --ap-strong: #10232a; --ap-warm: #8a4214; --ap-card: rgba(255, 255, 255, .6); --ap-note: rgba(184, 93, 34, .07); }
+.ap-tuner { margin-top: 1.6rem; scroll-margin-top: 84px; }
+.ap-radio { position: relative; margin: 0; border: 1px solid var(--cyber-line-soft); background: #0a151d; color: var(--cyber-ink); user-select: none; -webkit-user-select: none; }
+.ap-scope { position: relative; height: 350px; overflow: hidden; } .ap-scope canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ap-freq { position: absolute; left: 1.5rem; top: 1.1rem; color: var(--cyber-orange); font: 700 5.4rem/1 "SFMono-Regular", "Cascadia Code", Menlo, "PingFang SC", monospace; letter-spacing: -.05em; font-variant-numeric: tabular-nums; text-shadow: 0 0 34px rgba(255, 159, 85, .28); }
+.ap-off .ap-freq { opacity: .8; text-shadow: 3px 0 0 rgba(119, 245, 226, .45), -3px 0 0 rgba(255, 90, 60, .45); }
+.ap-band { position: absolute; right: 1.5rem; top: 1.5rem; color: var(--cyber-muted); font: 700 1.05rem/1 "SFMono-Regular", "Cascadia Code", Menlo, "PingFang SC", monospace; letter-spacing: .08em; }
+.ap-dial { --gap: 122px; position: relative; height: 104px; overflow: hidden; border-top: 1px solid var(--cyber-line-soft); cursor: grab; touch-action: pan-y; outline: 0; -webkit-mask: linear-gradient(90deg, transparent, #000 16% 84%, transparent); mask: linear-gradient(90deg, transparent, #000 16% 84%, transparent); }
+.ap-drag { cursor: grabbing; } .ap-dial:focus-visible .ap-needle { box-shadow: 0 0 0 3px rgba(119, 245, 226, .7); }
+.ap-strip { position: absolute; left: 50%; top: 0; height: 100%; will-change: transform; }
+.ap-strip::before { content: ""; position: absolute; left: calc(var(--gap) * -8); width: calc(var(--gap) * 40); top: 0; height: 26px; background: linear-gradient(var(--cyber-dim), var(--cyber-dim)) 0 0 / 100% 0 no-repeat, repeating-linear-gradient(90deg, rgba(145, 168, 178, .8) 0 1px, transparent 1px var(--gap)) 0 0 / 100% 26px no-repeat, repeating-linear-gradient(90deg, rgba(145, 168, 178, .42) 0 1px, transparent 1px calc(var(--gap) / 10)) 0 0 / 100% 12px no-repeat; }
+.ap-st { position: absolute; left: calc(var(--i) * var(--gap)); top: 34px; width: calc(var(--gap) - 12px); margin-left: calc(var(--gap) / -2 + 6px); text-align: center; color: var(--cyber-muted); transition: color .25s; }
+.ap-st b { display: block; font: 700 1.02rem/1.4 "SFMono-Regular", "Cascadia Code", Menlo, "PingFang SC", monospace; } .ap-st span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .76rem; line-height: 1.5; }
+.ap-st[data-year]::before { content: attr(data-year); position: absolute; right: calc(100% - 4px); top: -30px; color: var(--cyber-cyan); font: 700 .8rem/1 "SFMono-Regular", "Cascadia Code", Menlo, "PingFang SC", monospace; opacity: .8; } .ap-st.ap-on { color: var(--cyber-ink); } .ap-st.ap-on b { color: var(--cyber-orange); }
+.ap-needle { position: absolute; left: calc(50% - 1px); top: 0; width: 2px; height: 32px; background: var(--cyber-orange); box-shadow: 0 0 14px rgba(255, 159, 85, .75); }
+.ap-keys { display: flex; flex-wrap: wrap; gap: .5rem; padding: .85rem 1.1rem; border-top: 1px solid var(--cyber-line-soft); }
+.ap-keys button { min-height: 40px; padding: 0 1.05rem; color: var(--cyber-ink); background: rgba(119, 245, 226, .05); border: 1px solid var(--cyber-line-soft); font: inherit; font-size: .92rem; cursor: pointer; transition: border-color .2s, background .2s; } .ap-keys button:hover { border-color: var(--cyber-cyan); } .ap-keys button:focus-visible { outline: 2px solid var(--cyber-cyan); outline-offset: 2px; }
+.ap-keys button[aria-pressed="true"] { color: #17110b; background: var(--cyber-orange); border-color: var(--cyber-orange); } .ap-keys .ap-k-all { margin-left: auto; }
+.ap-air { margin-top: 2rem; min-height: 25rem; } .ap-air.ap-all { min-height: 0; }
+.ap-air:not(.ap-all) > h2 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+.ap-song { position: relative; display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); column-gap: 2.4rem; } .ap-song[hidden], .ap-air > h2[hidden] { margin: 0; padding: 0; border: 0; } @supports not (content-visibility: hidden) { .ap-song[hidden], .ap-air > h2[hidden] { display: none; } }
+.markdown-body .ap-song h3 { grid-column: 1 / -1; margin: 0 0 1.3rem; padding: 0; font-size: 1.32rem; line-height: 1.4; } .markdown-body .ap-song h3::before { display: none; }
+.markdown-body .ap-song p { margin: 0; }
+.ap-pair { position: relative; padding: .5rem 0 .5rem 1.15rem; transition: opacity .6s, transform .6s cubic-bezier(.2, .7, .2, 1); } .ap-air:not(.ap-all) .ap-pair { cursor: pointer; }
+.ap-pair::before { content: ""; position: absolute; left: 0; top: .85rem; bottom: .8rem; width: 2px; background: var(--cyber-line-soft); transition: background .4s, box-shadow .4s; }
+.markdown-body .ap-en { color: var(--ap-strong); font-size: 1.44rem; font-weight: 700; line-height: 1.42; } .markdown-body .ap-zh { margin-top: .15rem; color: var(--cyber-muted); font-size: 1rem; line-height: 1.7; transition: color .5s; }
+.ap-sing .ap-pair { opacity: .58; } .ap-sing .ap-pair.ap-on { opacity: 1; transform: translateX(8px); } .ap-sing .ap-pair.ap-on::before { background: var(--cyber-orange); box-shadow: 0 0 12px rgba(255, 159, 85, .6); } .markdown-body .ap-pair.ap-on .ap-zh { color: var(--ap-warm); }
+.markdown-body .ap-by { margin-top: 1.1rem !important; padding-left: 1.15rem; color: var(--cyber-cyan); font-size: .9rem; line-height: 1.6; }
+.ap-note { align-self: start; margin-top: .6rem; padding: 1.1rem 1.2rem 1.2rem; background: var(--ap-note); border-top: 2px solid rgba(255, 159, 85, .6); }
+.markdown-body .ap-note p { font-size: .98rem; line-height: 1.9; } .markdown-body .ap-note .ap-date { margin-bottom: .35rem; color: var(--cyber-orange); font: 700 1.1rem/1.5 "SFMono-Regular", "Cascadia Code", Menlo, "PingFang SC", monospace; } .ap-sep { position: absolute; opacity: 0; }
+.markdown-body .ap-dec { position: relative; color: transparent; } .ap-dec > * { visibility: hidden; } .ap-dec::after { content: attr(data-s); position: absolute; inset: 0; overflow: hidden; color: var(--cyber-cyan); opacity: .6; word-break: break-all; }
+.ap-all .ap-song { margin: 0 0 1.25rem; padding: 1.45rem 1.6rem 1.5rem; border: 1px solid var(--cyber-line-soft); background: var(--ap-card); } .markdown-body .ap-all .ap-en { font-size: 1.08rem; } .markdown-body .ap-all .ap-zh { font-size: .92rem; } .ap-all .ap-pair { padding: .25rem 0; opacity: 1; transform: none; } .ap-all .ap-pair::before { display: none; } .markdown-body .ap-all .ap-by { padding-left: 0; }
+
+@media (max-width: 767px) {
+  .ap-scope { height: 230px; } .ap-freq { left: 1rem; top: .9rem; font-size: 3.5rem; } .ap-band { right: 1rem; top: 1.1rem; } .ap-dial { --gap: 104px; height: 96px; } .ap-keys { padding: .75rem .8rem; } .ap-keys button { flex: 1 0 auto; min-height: 44px; padding: 0 .8rem; } .ap-keys .ap-k-all { margin-left: 0; }
+  .ap-air { margin-top: 1.5rem; min-height: 28rem; } .ap-song { grid-template-columns: minmax(0, 1fr); } .markdown-body .ap-en { font-size: 1.2rem; } .markdown-body .ap-zh { font-size: .95rem; } .ap-note { margin-top: 1.5rem; } .ap-all .ap-song { padding: 1.15rem 1.05rem 1.2rem; }
+}
+@media (prefers-reduced-motion: reduce) { .ap-pair, .markdown-body .ap-zh { transition: none; } }
+@media print { .ap-radio { display: none; } .ap-song[hidden] { display: grid; content-visibility: visible; margin-bottom: 1.5rem; } .ap-sing .ap-pair { opacity: 1; } }

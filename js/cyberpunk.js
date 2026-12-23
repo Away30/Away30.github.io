@@ -67,6 +67,10 @@
       banner.style.backgroundImage = 'url("data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==")';
     }
     window.AwayCyber = { mark: markPage };
+    var pages = document.createElement('script'); // 栏目换装（歌词集 → 深空电台）
+    pages.src = '/js/pages.js';
+    pages.async = false;
+    body.appendChild(pages);
     var voyage = document.createElement('script');
     voyage.src = '/js/voyage.js';
     voyage.async = false;
