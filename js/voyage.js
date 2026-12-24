@@ -24,8 +24,10 @@
     { id: 'neptune', head: 80, name: '海王星', path: '/about/',      au: 29.1, tint: ['10,38,86', '30,30,44'] },
     { id: 'pluto',   head: 60, name: '冥王星', path: '/links/',      au: 38.5, tint: ['20,40,54', '40,34,34'] }
   ];
+  // 电台和日报不在这条航线上：先飞进“深空”，电台再从那里飞到某首歌的星球。SKY = 深空 + 电台的歌，排在八颗星后面，见 tune()
+  var DEEP = 8, SKY = STARS.concat({ id: 'deep', head: 100, name: '深空', au: 0, tint: ['16,44,58', '58,34,40'] }), SONGS = {};
   // 停泊位、远处小船：[x, y, 大小]，都是占屏幕宽高的比例
-  var PARK = { earth: [.546, .672, .150], moon: [.922, .150, .120], mars: [.912, .170, .125], jupiter: [.922, .150, .120], saturn: [.928, .437, .115], uranus: [.916, .165, .125], neptune: [.920, .155, .120], pluto: [.915, .170, .125] }; // 都在星球轮廓外面，船不压在星球正面
+  var PARK = { earth: [.546, .672, .150], moon: [.922, .150, .120], mars: [.912, .170, .125], jupiter: [.922, .150, .120], saturn: [.928, .437, .115], uranus: [.916, .165, .125], neptune: [.920, .155, .120], pluto: [.915, .170, .125], deep: [.945, .240, .075] }; // 都在星球轮廓外面，船不压在星球正面
   var FLEET = {
     earth: [[.945, .16, .020], [.965, .19, .013], [.545, .20, .015]],
     moon: [[.560, .13, .020], [.582, .160, .013], [.60, .62, .016]],
@@ -61,6 +63,7 @@
   function starIndex(path) { // 栏目页 → 星球序号；文章页和 404 不属于任何栏目，返回 -1
     path = cleanPath(path);
     if (path === '/') { return 0; }
+    if (/^\/(radio|daily)\//.test(path)) { return DEEP; }
     for (var i = 1; i < STARS.length; i += 1) { if (path.indexOf(STARS[i].path) === 0) { return i; } }
     return -1;
   }
@@ -82,9 +85,10 @@
     return images[src];
   }
   function got(src) { return images[src] && images[src].img; }
-  function poster(id) { return DIR + id + '.webp'; }
-  function thumb(id) { return DIR + id + '-s.webp'; }
-  function partsOf(id) { return id === 'earth' ? ['earth', 'ring'] : [id]; }
+  function dirOf(id) { return SONGS[id] ? '/img/radio/' : DIR; }
+  function poster(id) { return dirOf(id) + id + '.webp'; }
+  function thumb(id) { return dirOf(id) + id + '-s.webp'; }
+  function partsOf(id) { return id === 'earth' ? ['earth', 'ring'] : id === 'deep' ? [] : [id]; }
   function fetchStar(star) { return Promise.all(partsOf(star.id).map(function (p) { return load(poster(p)); })); }
 
   // ---------------------------------------------------------------- 画布与画质
@@ -114,7 +118,8 @@
    *   远处的气体和尘埃带、两三万颗暗星（合成一张不透明的底）；近处的薄气体（带透明，会挡住后面的星）；几百颗亮星，每帧现画，各有各的远近。
    * 镜头转头、往前飞时各层挪动的快慢不同，所以有纵深。SPACE = [气体带的倾斜角, 上下位置, 随机种子]，颜色取自星球的 tint。
    */
-  var SPACE = { earth: [-32, -.10, 3], moon: [28, .16, 11], mars: [-24, .20, 23], jupiter: [38, -.06, 31], saturn: [22, .10, 47], uranus: [-40, .04, 53], neptune: [30, -.14, 67], pluto: [-18, .06, 71] };
+  var SPACE = { earth: [-32, -.10, 3], moon: [28, .16, 11], mars: [-24, .20, 23], jupiter: [38, -.06, 31], saturn: [22, .10, 47], uranus: [-40, .04, 53], neptune: [30, -.14, 67], pluto: [-18, .06, 71], deep: [-26, .12, 83] };
+  function skyOf(star) { return star.song ? 'deep' : star.id; }
   var LAT = null, brewing = [], PAD = .035;
   function side() { return Math.max(W, H * .62) * .42; } // 左右多画的宽度，够镜头转头再加近处那层的错位
   function lattice() { var p = rng(4211), t = new Float32Array(65536); for (var k = 0; k < 65536; k += 1) { t[k] = p(); } return t; }
@@ -143,8 +148,8 @@
     return DOTS;
   }
   function backdrop(star) { // 交给 tick 分帧慢慢算，算好之前先是底色
-    if (backs[star.id]) { return backs[star.id]; }
-    var keys = Object.keys(backs); if (keys.length > 2) { keys.forEach(function (k) { if (k !== STARS[here].id && !(trip && (trip.from.id === k || trip.to.id === k))) { delete backs[k]; } }); }
+    if (star.song) { star = SKY[DEEP]; } if (backs[star.id]) { return backs[star.id]; }
+    var keys = Object.keys(backs); if (keys.length > 2) { keys.forEach(function (k) { if (k !== skyOf(SKY[here]) && !(trip && (skyOf(trip.from) === k || skyOf(trip.to) === k))) { delete backs[k]; } }); }
     LAT = LAT || lattice(); dots();
     var bw = W + 2 * side(), bh = H * (1 + 2 * PAD), far = sheet(bw * D, bh * D), near = sheet(Math.min(small ? 280 : 760, bw / 2.4), Math.min(small ? 280 : 760, bw / 2.4) * bh / bw), fine = sheet(Math.min(small ? 440 : 1240, bw * D / 1.5), Math.min(small ? 440 : 1240, bw * D / 1.5) * bh / bw);
     var q = SPACE[star.id], p = rng(100 + q[2] * 77), ca = Math.cos(q[0] * RAD), sa = Math.sin(q[0] * RAD), T = star.tint.map(function (c) { return c.split(',').map(function (v) { return v / 255; }); }), unit = Math.max(W, H * 1.2), glowing = new Float32Array(fine.width * fine.height), dim = new Float32Array(fine.width * fine.height);
@@ -204,6 +209,7 @@
   }
   // 星球在画面里的位置和大小；CSS 静态图用的是同一套公式（css/cyberpunk.css 里的 --star-*），改要一起改
   function place(id) {
+    if (SONGS[id]) { return W >= H ? { x: W / 2 - .262 * Math.min(1300, W * .92), y: H * .458, s: Math.min(W * .42, H * .667) } : { x: W / 2, y: H * .27, s: Math.min(W * .80, H * .37) }; }
     if (W >= H) { S = Math.min(W * .625, H * 1.15); return id === 'ring' ? { x: W * .755, y: H * .49, s: S * 1.06 } : id === 'earth' ? { x: W * .757, y: H * .485, s: S * .60 } : { x: W * .735, y: H * .47, s: S }; }
     S = W * 1.25; return id === 'ring' ? { x: W * .62, y: H * .31, s: S } : id === 'earth' ? { x: W * .625, y: H * .307, s: S * .57 } : { x: W * .64, y: H * .30, s: S };
   }
@@ -250,7 +256,7 @@
   function globePar(q, a, spin, radius, info, out) { // 填 globe.c 里的 Par
     var p = out || new Float32Array(64), C = camera(a), back = function (v) { return turnAbout(q.ax, -spin * Math.PI / 180, v); }, k, i, L = unit(q.s[0][0]);
     for (k = 0; k < 3; k += 1) { var v = back(C[k]); p[k * 3] = v[0]; p[k * 3 + 1] = v[1]; p[k * 3 + 2] = v[2]; var l = back(unit(q.s[k][0])); for (i = 0; i < 3; i += 1) { p[9 + k * 3 + i] = l[i]; p[18 + k * 4 + i] = q.s[k][1][i] * q.s[k][2] / Math.PI; } }
-    p[30] = .05 * .35 * q.amb; p[31] = .12 * .35 * q.amb; p[32] = .15 * .35 * q.amb; p[34] = q.rim[0]; p[35] = q.rim[1]; p[36] = q.rim[2];
+    p[30] = .05 * .35 * q.amb; p[31] = .12 * .35 * q.amb; p[32] = .15 * .35 * q.amb; p[33] = q.night || 0; p[34] = q.rim[0]; p[35] = q.rim[1]; p[36] = q.rim[2];
     var lx = L[0] * C[0][0] + L[1] * C[0][1] + L[2] * C[0][2], ly = L[0] * C[1][0] + L[1] * C[1][1] + L[2] * C[1][2]; p[38] = lx * .87; p[39] = ly * .53; p[40] = -Math.sign(lx || 1);
     p[41] = info.h[0]; p[42] = info.h[1]; p[43] = radius; p[52] = Math.log2(Math.max(1, .652 * info.N / 1.024 / radius / 1)); p[58] = q.cut === undefined ? -.5 : q.cut; p[59] = q.cut === undefined ? .22 : .13; p[53] = 3; p[54] = .045; p[55] = .032; p[56] = 1;
     if (info.ra) { var n = back(q.ax); p[44] = n[0]; p[45] = n[1]; p[46] = n[2]; p[47] = info.ra[0]; p[48] = info.ra[1]; } // 星环落在星球上的影子
@@ -278,16 +284,16 @@
     hire(); if (!crew.length) { return null; } o = orbs[key] = { id: id, key: key, big: big, w: null, ready: false, busy: false, bmp: null, r: 0, cap: 0, at: 0 };
     info = info || window.fetch(DIR + 'globe.json').then(function (r) { return r.json(); }).then(function (j) { info.data = j; return j; });
     info.then(function (j) {
-      if (orbs[key] !== o || id !== 'ring' && !(j[id] && j[id].h)) { o.dead = true; return; } var x = big ? '' : '-s', url = new URL(DIR, window.location.href).href + id, h = j[id] && j[id].h, d = h ? h[1] - h[0] : 0, mate = orbs[id + (big ? '-s' : '')];
+      if (orbs[key] !== o || id !== 'ring' && !(j[id] && j[id].h)) { o.dead = true; return; } var x = big ? '' : '-s', url = new URL(dirOf(id), window.location.href).href + id, h = j[id] && j[id].h, d = h ? h[1] - h[0] : 0, mate = orbs[id + (big ? '-s' : '')];
       o.w = mate && mate.w || crew.slice().sort(function (a, b) { return a.load - b.load; })[0]; o.w.load += 1; if (id === 'ring') { o.w.postMessage({ op: 'load', id: key, ring: 1, c: url + '-c.webp' }); return; }
-      o.w.postMessage({ op: 'load', id: key, ra: j[id].ra, cyan: j[id].cy, N: big ? 1024 : 512, thr: d > .02 ? Math.round(.012 / d * 255) : 255, c: url + '-c' + x + '.webp', g: url + '-g' + x + '.webp' });
+      o.w.postMessage({ op: 'load', id: key, ra: j[id].ra, cyan: j[id].cy, glow: j[id].glow, N: big ? 1024 : 512, thr: d > .02 ? Math.round(.012 / d * 255) : 255, c: url + '-c' + x + '.webp', g: url + '-g' + x + '.webp' });
     }).catch(function () { o.dead = true; }); return o;
   }
   function trimOrbs(keep) { // 只留当前这颗和正要去的
     Object.keys(orbs).forEach(function (k) { var o = orbs[k]; if (keep.indexOf(o.id) >= 0) { return; } if (o.w) { o.w.postMessage({ op: 'drop', id: k }); o.w.load -= 1; } if (o.bmp) { o.bmp.close(); } delete orbs[k]; });
   }
   function also(id) { return id === 'jupiter' ? ['jupiter', 'ice'] : [id]; }
-  function wake(star, big) { if (net.saveData || reduceMQ.matches) { return; } partsOf(star.id).forEach(function (p) { also(p).forEach(function (id) { if (id === 'ring') { orb(id, true); } else { orb(id, false); if (big && rich && id !== 'ice') { orb(id, true); } } }); }); } // 开始准备一颗星
+  function wake(star, big) { if (net.saveData || reduceMQ.matches) { return; } partsOf(star.id).forEach(function (p) { also(p).forEach(function (id) { if (id === 'ring') { orb(id, true); } else { orb(id, false); if (big && rich && id !== 'ice' && !SONGS[id]) { orb(id, true); } } }); }); } // 开始准备一颗星
   function keepers(list) { var ids = []; list.forEach(function (s) { if (s) { partsOf(s.id).forEach(function (p) { ids = ids.concat(also(p)); }); } }); return ids; }
   function spinOf(id) { var q = GLOBES[id] || { sp: 0 }; if (spin0[id] === undefined) { spin0[id] = clock; } return q.sp * (clock - spin0[id]); }
   function faceUp(star, at) { partsOf(star.id).forEach(function (p) { also(p).forEach(function (id) { spin0[id] = at; }); }); } // 到站那一刻正好是最好看的一面
@@ -394,7 +400,7 @@
   }
   function vp0(id) { return (W >= H ? H : W) * 1.3 / GLOBES[id].w; } // 停靠时每单位大约多少像素，用来选大图小图
   function hoop(id, a, x, y, U, al, front) { // 星环、轨道环：俯视的贴图转着画，前后两半分开，中间夹着星球
-    var q = GLOBES[id].hoop; if (!q) { return; } var f = DIR + id + (thrifty || q.w * vp0(id) * D < 1100 ? '-h-s.webp' : '-h.webp'), im = got(f); if (!im) { load(f); return; }
+    var q = GLOBES[id].hoop; if (!q) { return; } var f = dirOf(id) + id + (!SONGS[id] && (thrifty || q.w * vp0(id) * D < 1100) ? '-h-s.webp' : '-h.webp'), im = got(f); if (!im) { load(f); return; }
     var C = camera(a), n = GLOBES[id].ax, da = dot(q.a, C[2]), db = dot(q.b, C[2]), t = Math.atan2(db, da), e = dot(n, C[2]); if (Math.abs(e) < .012) { return; }
     g.save(); g.transform(U * dot(q.a, C[0]), -U * dot(q.a, C[1]), U * dot(q.b, C[0]), -U * dot(q.b, C[1]), x, y); g.rotate(t); g.beginPath(); g.rect(front ? 0 : -q.w, -q.w, q.w, 2 * q.w); g.clip(); g.rotate(-t); g.save(); g.rotate(spinOf(id) * (q.sp || 1) * RAD); g.scale(1, -1); g.globalAlpha = al * (e > 0 ? 1 : .6); g.imageSmoothingQuality = 'medium'; g.drawImage(im, -q.w / 2, -q.w / 2, q.w, q.w); g.restore(); g.globalAlpha = al * .46; shade(q, id, info.data[id].ra); g.restore();
     g.globalAlpha = 1;
@@ -428,6 +434,7 @@
    */
   function laneOf(star) {
     var k = Math.min(1.25, W / 1440);
+    if (star.song) { return W < H ? [H * .25, W * .56, H * .40, .20 * H / 844, W * .10, H * .34] : [H * .46, W * .40, H * .70, .31 * k, W * .10, H * .60]; } // 歌的星球在左边，从它下面绕上来
     if (W < H) { k = Math.min(1.25, H / 844); return [H * .25, W * .58, H * .335, .21 * k].concat(star.id === 'earth' ? [W * .40, H * .385] : [W * .72, H * .135]); }
     if (star.id === 'saturn') { return [H * .37, W * .72, H * .33, .33 * k, W * .875, H * .165]; } // 星环占了右上角，从外侧绕下来
     if (star.id === 'uranus') { return [H * .42, W * .70, H * .42, .35 * k, W * .775, H * .185]; } // 标题在中间，从上面过，不从星球正面穿过去
@@ -516,12 +523,13 @@
   }
   function ship(dirn, x, y, s, thrust, al, roll) {
     if (!SHIP || al <= .01) { return; }
+    var sq = 1; dirn = ((dirn + 240) % 360 + 360) % 360 - 240; if (dirn > 60) { sq = mix(1, .45, smooth(0, 1, 1 - Math.abs(dirn - 90) / 30)); dirn = dirn < 90 ? 60 : -240; } // 图集里没有正对着船尾的那 60 度（绕圈时才会经过）：把两头的图横向收窄来接
     var n = SHIP.at.length, f = clamp((90 - dirn - SHIP.from) / (SHIP.to - SHIP.from), 0, 1) * (n - 1), j = Math.floor(f), t = f - j;
     var w = 1440 * s, h = w * SHIP.h / SHIP.w, back = Math.sin(dirn * RAD);
     if (x + w < 0 || x - w > W) { return; }
     if (t < .04 || t > .96) { j = Math.round(f); t = 0; }
     var A = SHIP.at[j], B = SHIP.at[Math.min(n - 1, j + 1)];
-    g.save(); g.translate(x, y); if (roll) { g.rotate(roll); } g.globalAlpha = al; g.globalCompositeOperation = 'lighter';
+    g.save(); g.translate(x, y); if (roll) { g.rotate(roll); } if (sq < 1) { g.scale(sq, 1); } g.globalAlpha = al; g.globalCompositeOperation = 'lighter';
     var each = function (fn) { // 每个喷口：[喷口 x, y, 尾焰方向上的一点 x, y, 半径, 闪动, 是不是中间的主喷口]。五个喷口各闪各的
       SHIP.r.forEach(function (rr, k) {
         var a = A[k], b = B[k], q = [0, 1, 2, 3].map(function (i) { return (mix(a[i], b[i], t) - .5) * (i % 2 ? h : w); }); fn(q[0], q[1], q[2], q[3], rr * w, .92 + .10 * wob(clock * 21 + k * 7.3) + .05 * wob(clock * 5.3 + k * 3.1), k === 4);
@@ -548,13 +556,14 @@
     g.restore();
   }
   function fleet(star, al) { // 远处的小船：一直慢慢往前开，开出一段就淡出，再从后面淡入
-    if (al <= .01 || small) { return; }
+    if (al <= .01 || small || !FLEET[star.id]) { return; }
     FLEET[star.id].forEach(function (q, k) {
       var p = (clock / (30 + 7 * k) + .5 + k * .37) % 1, far = W * .05 * (p - .5);
       ship(k % 2 ? 20 : 8, q[0] * W + far, q[1] * H - far * .10 + 2 * wob(clock * .3 + k * 5), q[2] * W / 1440, .25, al * .85 * smooth(0, .16, p) * smooth(1, .84, p));
     });
   }
   function parkOf(star) {
+    if (star.song) { return lapAt(star, 0); }
     var p = PARK[star.id], u = W >= H ? W / 1440 : W / 620;
     return W >= H ? [p[0] * W, p[1] * H, p[2] * u] : star.id === 'earth' ? [W * .20, H * .405, .14 * u] : [W * .81, H * .125, .125 * u];
   }
@@ -593,8 +602,24 @@
     if (tier < 2) { g.globalAlpha = al * k; if (b.near.width === b.far.width) { g.drawImage(b.near, Math.round((at(1) - m) * D) / D, Math.round((sy - h) * D) / D, b.near.width / b.D, b.near.height / b.D); } else { g.drawImage(b.near, at(1) - m, sy - h, W + 2 * m, H + 2 * h); } } g.globalAlpha = 1;
   }
   function idle() {
-    var star = STARS[here], z = 1 + .55 * land;
-    clear(star, 1); starScene(star, z); fleet(star, calm * (1 - land));
+    var star = SKY[here], z = 1 + .55 * land; clear(star, 1);
+    if (star.song) { var al = calm * calm; rail(star, al, false); if (behind()) { pilot(); } starScene(star, 1); rail(star, al, true); return; }
+    starScene(star, z); fleet(star, calm * (1 - land));
+  }
+
+  // ---------------------------------------------------------------- 电台：飞船绕星球一圈 = 这首歌放完
+  /*
+   * 轨道是斜着看过去的一个圆：角度 180 度在最左边，数字变小是从星球前面往右、再从背后绕回来。lap.f = 放到几分之几，由 js/radio.js 告诉这里。
+   */
+  var lap = { f: 0 }, ORBIT = [.537, .163, -16 * RAD];
+  function onOrbit(star, a) { var p = place(star.id), x = p.s * ORBIT[0] * Math.cos(a), y = p.s * ORBIT[1] * Math.sin(a), c = Math.cos(ORBIT[2]), n = Math.sin(ORBIT[2]); return [p.x + x * c - y * n, p.y + x * n + y * c]; }
+  function lapAt(star, f) { var a = Math.PI * (1 - 2 * f), q = onOrbit(star, a); return [q[0], q[1], (W >= H ? .080 * Math.min(1.25, W / 1440) : .160 * W / 1440) * (1 + .22 * Math.sin(a)), 90 - a / RAD]; } // 最后一项：船头的朝向
+  function behind() { return !trip && SKY[here].song && lap.f > .5 && lap.f < .998; } // 飞到星球背后了，要先画船再画星球
+  function rail(star, al, front) { // 轨道的一半，走过的部分是橙色
+    if (al < .01) { return; }
+    var line = function (a, b) { g.beginPath(); for (var k = 0; k <= 60; k += 1) { var q = onOrbit(star, a + (b - a) * k / 60); if (k) { g.lineTo(q[0], q[1]); } else { g.moveTo(q[0], q[1]); } } g.stroke(); }, P = Math.PI, d = P * (1 - 2 * lap.f);
+    g.save(); g.lineCap = 'round'; g.strokeStyle = '#77f5e2'; g.lineWidth = 1.3; g.globalAlpha = al * (front ? .40 : .30); line(front ? 0 : -P, front ? P : 0);
+    if (front ? lap.f > .001 : d < 0) { g.strokeStyle = '#ff9f55'; g.lineWidth = 2.6; g.globalAlpha = al * (front ? 1 : .72); if (front) { line(P, Math.max(0, d)); } else { line(0, d); } } g.restore();
   }
 
   // ---------------------------------------------------------------- 驾驶：飞船有惯性
@@ -607,14 +632,16 @@
   function spot() { // [x, y, 大小, 朝向, 额外的倾斜, 推力]
     if (trip) { return plot(trip, trip.u); }
     if (ride) { return rideSpot(); }
-    var p = parkOf(STARS[here]), m = Math.max(W, H) * calm; // 停着也在飘，不是钉在那里
+    var star = SKY[here], p = parkOf(star), m = Math.max(W, H) * calm; // 停着也在飘，不是钉在那里
+    if (star.song) { p = lapAt(star, lap.f); return [p[0] + m * .0014 * wob(clock * .47), p[1] + m * .0018 * wob(clock * .61 + 9), p[2], p[3], ORBIT[2] * smooth(0, .06, lap.f) * smooth(1, .94, lap.f), lap.f > 0 && lap.f < 1 ? .55 : .16]; }
     return [p[0] + m * .0032 * wob(clock * .47), p[1] + m * .0036 * wob(clock * .61 + 9), p[2], FACE[facing], .016 * calm * wob(clock * .41 + 5), .13 + .03 * wob(clock * 1.3)];
   }
   function helm(dt, snap) {
     var q = spot(), key = trip || ride || idle, c = craft, was = goalWas; goalWas = { key: key, q: q };
     if (!c || snap) { craft = { x: q[0], y: q[1], s: q[2], f: q[3], r: q[4], th: q[5], vx: 0, vy: 0, vs: 0, vf: 0, vr: 0 }; face = q[3]; return; }
     if (dt <= 0) { return; }
-    var same = was && was.key === key, n = Math.ceil(dt / .008), h = dt / n, turn = trip ? 10 : ride ? 4.2 : 7, unit = Math.max(W, H * .62);
+    if (!trip && SKY[here].song) { while (q[3] - c.f > 180) { c.f += 360; } while (c.f - q[3] > 180) { c.f -= 360; } } // 绕完一圈回到起点，朝向差了整整 360 度，不用真的转回去
+    var same = was && was.key === key && Math.abs(q[3] - was.q[3]) < 180, n = Math.ceil(dt / .008), h = dt / n, turn = trip ? 10 : ride ? 4.2 : 7, unit = Math.max(W, H * .62);
     for (var j = 1; j <= n; j += 1) { // 拆成小步算，掉帧时也稳
       ['x', 'y', 's', 'f'].forEach(function (k, i) {
         var to = same ? mix(was.q[i], q[i], j / n) : q[i], vt = !same ? c['v' + k] : i === 3 && ride && !trip ? 0 : (q[i] - was.q[i]) / dt, o = i === 3 ? turn : 11; // 目标在动时跟着它的速度走，不会一直落在后面；航程页的朝向例外，连着飞过几颗星时船头不要来回甩
@@ -652,7 +679,7 @@
       var e = eye(W / 2, cy + H * (j % 2 ? .10 : -.10), 1, d * 7 * (1 - 2 * q), 1.6 + j % 2, yaw, cy); if (!e) { return; }
       solid(star.id, e[0], e[1], Math.min(W, H) * 1.1 * e[2], smooth(0, .2, q) * (1 - smooth(.8, 1, q)), -e[3] / RAD);
     });
-    fleet(A, calm * (1 - smooth(0, .10, u)));
+    fleet(A, calm * (1 - smooth(0, .10, u))); if (A.song) { var gone = 1 - smooth(0, .10, u); rail(A, gone, false); }
     if (s < 1) { planet(A, leave(s), d, -1, yaw, cy, 1 - smooth(.82, 1, s), 1 + .55 * land, t.off); }
     g.restore(); fov = 1;
   }
@@ -728,12 +755,12 @@
     ride.dock = false; ride.goal = goal; ride.now = !!now; dirty = true;
   }
 
+  function pilot() { var c = craft, k = trip ? boost(trip.u) : ride ? .7 * ride.k : 0; if (c) { ship(c.f, c.x + 1.1 * k * wob(clock * 17), c.y + 1.3 * k * wob(clock * 19 + 3), c.s, c.th, 1 - land, c.r); } }
   function draw() {
     g.setTransform(D, 0, 0, D, 0, 0);
     if (trip) { fly(trip); } else if (ride) { cruise(); } else { idle(); }
     g.drawImage(veil, 0, 0, W, H);
-    var c = craft, k = trip ? boost(trip.u) : ride ? .7 * ride.k : 0; // 飞船画在暗角上面，停在角落里也看得清
-    if (c) { ship(c.f, c.x + 1.1 * k * wob(clock * 17), c.y + 1.3 * k * wob(clock * 19 + 3), c.s, c.th, 1 - land, c.r); }
+    if (!behind()) { pilot(); } // 飞船画在暗角上面，停在角落里也看得清
     if (cover > .004) { g.globalAlpha = cover; g.fillStyle = BASE; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
   }
   function coverNow() { // 往下读的时候把背景压暗，文字优先；航程页的背景就是内容，不压
@@ -776,20 +803,20 @@
     t.wait += hold ? dt : 0; t.rate += ((hold ? 0 : t.rush ? 2.6 : 1) - t.rate) * (1 - Math.exp(-dt * (hold ? 14 : 6))); // 赶路和等待都是慢慢加减速，不是一下变
     t.u = Math.min(1, t.u + dt * t.rate / t.time); t.lane = t.lane.map(function (v, i) { return v + (L[i] - v) * m; }); // 半路改道时，航道平滑地移过去
     var c = course(t.u)[0] * RAD, v = dt * Math.max(1, t.rate) * (.3 + 5.4 * ease(.12, .42, t.u) * (1 - .92 * ease(.54, .90, t.u))); runX += t.dir * Math.cos(c) * v; runZ += Math.sin(c) * v;
-    if (t.u >= 1) { trip = null; calm = 0; facing = t.dir > 0 ? 0 : 1; here = STARS.indexOf(t.to); dirty = true; if (t.berth) { embark(.3); ride.pose = 1; } launch(); }
+    if (t.u >= 1) { trip = null; calm = 0; facing = t.dir > 0 ? 0 : 1; here = SKY.indexOf(t.to); dirty = true; if (t.berth) { embark(.3); ride.pose = 1; } launch(); }
   }
   function aim(t, to) { // 给一次航行设目标；飞到一半前改主意也走这里
-    var from = STARS.indexOf(t.from), lo = Math.min(from, to), hi = Math.max(from, to), star = STARS[to], id = t.aim = (t.aim || 0) + 1;
-    t.to = star; t.berth = coming; t.dir = to > from ? 1 : -1; t.time = Math.min(3.4, 3.0 + .07 * (hi - lo)); t.ready = false;
+    var from = SKY.indexOf(t.from), lo = Math.min(from, to), hi = Math.max(from, to), star = SKY[to], id = t.aim = (t.aim || 0) + 1;
+    t.to = star; t.berth = coming; t.dir = to > from ? 1 : -1; t.time = star.song && t.from.song ? 2.5 : Math.min(3.4, 3.0 + .07 * (hi - lo)); t.ready = false;
     t.via = STARS.slice(lo + 1, hi); if (to < from) { t.via.reverse(); }
     if (t.via.length > 3) { t.via = [0, 1, 2].map(function (k) { return t.via[Math.floor((k + .5) * t.via.length / 3)]; }); } // 隔得远时只露三颗，挤在一起反而看不清
     fetchStar(star).then(function () { if (t.aim === id) { t.ready = true; } });
-    trimOrbs(keepers([t.from, star, STARS[here]].concat(t.via))); if (star !== t.from) { faceUp(star, clock + t.time); } wake(star, false); if (!thrifty) { t.via.forEach(function (v) { load(poster(v.id)); if (rich) { wake(v, false); } }); } wake(star, true);
+    trimOrbs(keepers([t.from, star, SKY[here]].concat(t.via))); if (star !== t.from) { faceUp(star, clock + t.time); } wake(star, false); if (!thrifty) { t.via.forEach(function (v) { load(poster(v.id)); if (rich) { wake(v, false); } }); } wake(star, true);
   }
   function sailTo(to) {
     if (trip) {
-      if (trip.to === STARS[to]) { want = null; return; }
-      if (trip.u < .44 && to !== STARS.indexOf(trip.from) && (to > STARS.indexOf(trip.from)) === (trip.dir > 0)) { want = null; aim(trip, to); return; } // 同方向、目标还没露面：直接改道
+      if (trip.to === SKY[to]) { want = null; return; }
+      if (trip.u < .44 && to !== SKY.indexOf(trip.from) && (to > SKY.indexOf(trip.from)) === (trip.dir > 0)) { want = null; aim(trip, to); return; } // 同方向、目标还没露面：直接改道
       trip.rush = true;
     }
     want = { to: to };
@@ -801,20 +828,43 @@
     if (tier > 2 && window.performance.now() - dropped > 20000) { tier = 2; resize(); }
     if (reduceMQ.matches || tier > 2) { // 不飞：压暗、换星球、再亮起来
       want = w; dipTo = 1;
-      Promise.all([fetchStar(STARS[w.to]), wait(320)]).then(function () {
+      Promise.all([fetchStar(SKY[w.to]), wait(320)]).then(function () {
         if (want !== w) { return; }
         want = null; ride = null; here = w.to; dirty = true; dipTo = 0; settle();
       });
       return;
     }
     frames = 0; spent = 0; root.classList.add('voyage-flying');
-    var o = ride && offset(ride.p), c = craft; if (!c) { helm(0, true); c = craft; }
-    trip = { u: 0, wait: 0, rate: 1, from: STARS[here], face: c.f, rush: false, pa: [c.x, c.y, c.s], lane: laneOf(STARS[w.to]), off: o }; ride = null; if (o) { trip.lane[0] = o[2]; }
+    var o = ride && offset(ride.p), c = craft; if (!c) { helm(0, true); c = craft; } while (c.f > 90) { c.f -= 360; }
+    trip = { u: 0, wait: 0, rate: 1, from: SKY[here], face: c.f, rush: false, pa: [c.x, c.y, c.s], lane: laneOf(SKY[w.to]), off: o }; ride = null; if (o) { trip.lane[0] = o[2]; }
     aim(trip, w.to);
   }
   function settle() { // 到站：只留当前星球的动态画面，再悄悄准备下一步要用的小图
-    var star = STARS[here];
+    var star = SKY[here];
     trimOrbs(keepers([star])); if (!reduceMQ.matches) { wake(star, true); }
+  }
+
+  // ---------------------------------------------------------------- 电台换台
+  /*
+   * 歌的星球和八颗行星用同一套画法，参数在 img/radio/planets.json，由 scripts/radio/planet.py 生成。
+   * ids：歌单，按日期从早到晚；id：现在要听哪一首；jump：直接出现，不飞（刚打开网页时）。
+   */
+  var album = null;
+  function tune(ids, id, jump) {
+    album = album || window.fetch('/img/radio/planets.json').then(function (r) { return r.json(); });
+    info = info || window.fetch(DIR + 'globe.json').then(function (r) { return r.json(); }).then(function (j) { info.data = j; return j; });
+    var mine = tune.last = {};
+    return Promise.all([album, info]).then(function (r) {
+      ids.forEach(function (k) {
+        var q = r[0][k]; if (!q || SONGS[k]) { return; } SONGS[k] = r[1][k] = q; SKY.push({ id: k, song: true, head: 100, name: k, au: 0, tint: SKY[DEEP].tint });
+        var a = tilt(q.ax[0], q.ax[1]), L = q.sun, G = GLOBES[k] = { w: q.w, x: 0, y: 0, ax: a, sp: 2.2, amb: .7, night: q.night, rim: q.rim, s: [[L, q.col, 4.4], [[-L[0], -.30, -.12], [.20, .42, .62], .16], [[-.2, -1, .2], [.24, .42, .5], .10]] };
+        if (q.ra) { var t = q.ax[0], o = q.ax[1]; G.hoop = { a: [Math.cos(o), 0, -Math.sin(o)], b: [Math.sin(o) * Math.sin(t), Math.cos(t), Math.cos(o) * Math.sin(t)], w: q.ra[1] * 20.2 }; }
+      });
+      if (tune.last !== mine || starIndex(window.location.pathname) !== DEEP) { return; } // 等素材的时候又换台了，或者已经离开
+      var to = SKY.indexOf(SKY.filter(function (s) { return s.id === id; })[0]); if (to < 0) { return; } if (to !== here || trip) { lap.f = 0; }
+      if (jump && !trip && !want) { return fetchStar(SKY[to]).then(function () { if (tune.last === mine && !trip && !want) { here = to; craft = null; calm = 1; dirty = true; settle(); } }); }
+      sailTo(to);
+    });
   }
 
   // ---------------------------------------------------------------- 站内跳转
@@ -944,7 +994,7 @@
     doc.then(function (d) {
       if (id !== visit) { return null; }
       var home = !!document.querySelector('.index-card') || !!d.querySelector('.index-card'), low = window.innerWidth > window.innerHeight && parseFloat(d.querySelector('header').style.height) > 90;
-      var frame = !home && !low && !coming && heading === null && !root.classList.contains('voyage-swap-all') && frameNow(); // 两边都有正文框：只换框里的字
+      var frame = !home && !low && !coming && !document.querySelector('.ra, .np') && !d.querySelector('.ra, .np') && heading === null && !root.classList.contains('voyage-swap-all') && frameNow(); // 两边都有正文框：只换框里的字
       root.classList.add('voyage-swap'); if (!frame) { root.classList.add('voyage-swap-all'); }
       return wait(reduceMQ.matches ? 0 : 130).then(function () {
         if (id !== visit) { return null; }
@@ -998,7 +1048,7 @@
   }
 
   // ---------------------------------------------------------------- 启动
-  window.AwayVoyage = { stats: voyageStats, stars: STARS, daily: DAILY, ride: rideTo, nearest: nearest, where: function () { return ride && !trip ? ride.p : trip || want || dip > .3 ? -1 : here; }, go: function (u) { go(u, { push: true }); }, pinned: false, state: function () { return { here: STARS[here].id, u: trip && trip.u, tier: tier, live: Object.keys(orbs).filter(function (k) { return orbs[k].shown; }), orbs: Object.keys(orbs).map(function (k) { var o = orbs[k]; return [k, Math.round(o.r), Math.round(o.want || 0), Math.round(o.ms || 0), o.n || 0]; }), pending: Object.keys(orbs).filter(function (k) { return !orbs[k].dead && (orbs[k].busy || !orbs[k].ready); }).length, p: ride && ride.p, busy: !!(loading || trip || want || dip || ride && (ride.dock || Math.abs(ride.goal - ride.p) > .01)) }; } };
+  window.AwayVoyage = { stats: voyageStats, stars: STARS, daily: DAILY, ride: rideTo, nearest: nearest, where: function () { return ride && !trip ? ride.p : trip || want || dip > .3 ? -1 : here; }, go: function (u) { go(u, { push: true }); }, pinned: false, tune: tune, lap: function (f) { if (f !== lap.f) { lap.f = f; dirty = true; } }, state: function () { return { here: SKY[here].id, u: trip && trip.u, tier: tier, live: Object.keys(orbs).filter(function (k) { return orbs[k].shown; }), orbs: Object.keys(orbs).map(function (k) { var o = orbs[k]; return [k, Math.round(o.r), Math.round(o.want || 0), Math.round(o.ms || 0), o.n || 0]; }), pending: Object.keys(orbs).filter(function (k) { return !orbs[k].dead && (orbs[k].busy || !orbs[k].ready); }).length, p: ride && ride.p, busy: !!(loading || trip || want || dip || ride && (ride.dock || Math.abs(ride.goal - ride.p) > .01)) }; } };
   function start() {
     here = Math.max(0, starIndex(window.location.pathname)); coming = isRoute(window.location.pathname);
     if (starIndex(window.location.pathname) < 0 && !isRoute(window.location.pathname)) { here = document.querySelector('.post-content') ? 1 : 0; land = landTo = reading = 1; } // 直接打开文章：落在月球档案库
@@ -1006,7 +1056,7 @@
     if (!g) { return; }
     document.body.insertBefore(canvas, document.body.firstChild);
     resize();
-    fetchStar(STARS[here]).then(function () {
+    fetchStar(SKY[here]).then(function () {
       dirty = true; window.requestAnimationFrame(tick); window.requestAnimationFrame(function () { root.classList.add('voyage-on'); });
       var idleRun = window.requestIdleCallback || function (f) { setTimeout(f, 400); };
       idleRun(function () { settle(); loadShip().then(function () { dirty = true; if (!thrifty) { STARS.forEach(function (s) { partsOf(s.id).forEach(function (p) { load(thumb(p)); }); }); } }); }, { timeout: 2500 });
@@ -1025,7 +1075,7 @@
     });
     var warm = function (e) { // 鼠标停上去就先取页面和星球图
       var a = e.target.closest && e.target.closest('a[href]'); if (!a || thrifty || a.origin !== window.location.origin || (a.target && a.target !== '_self') || /\.(?!html?$)[a-z0-9]{2,5}$/i.test(a.pathname) || cleanPath(a.pathname) === cleanPath(window.location.pathname)) { return; }
-      getPage(a.href).catch(function () { }); var i2 = isRoute(a.pathname) ? 0 : starIndex(a.pathname); if (i2 >= 0) { fetchStar(STARS[i2]); if (!trip && !brewing.length && tier < 3) { backdrop(STARS[i2]); } if (alive && tier < 3) { keepers([STARS[i2]]).forEach(function (id) { (id === 'ring' ? ['-c'] : ['-c-s', '-g-s']).forEach(function (x) { window.fetch(DIR + id + x + '.webp').catch(function () { }); }); }); } }
+      getPage(a.href).catch(function () { }); var i2 = isRoute(a.pathname) ? 0 : starIndex(a.pathname); if (i2 >= 0) { fetchStar(SKY[i2]); if (!trip && !brewing.length && tier < 3) { backdrop(SKY[i2]); } if (alive && tier < 3) { keepers([SKY[i2]]).forEach(function (id) { (id === 'ring' ? ['-c'] : ['-c-s', '-g-s']).forEach(function (x) { window.fetch(DIR + id + x + '.webp').catch(function () { }); }); }); } }
     };
     document.addEventListener('mouseover', warm, { passive: true }); document.addEventListener('touchstart', warm, { passive: true }); document.addEventListener('focusin', warm);
     var path = window.location.pathname;

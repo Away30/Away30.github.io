@@ -31,9 +31,13 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 | `js/voyage.js` | 新增。背景动画、飞行动画、站内跳转、航行小字，全部在这里，没有依赖 |
 | `js/globe.js` | 新增。实时星球的后台线程，由 `voyage.js` 启动。**自动生成，不要直接改**，源码在 `scripts/voyage/live/`，改完跑同目录的 `build.sh` |
 | `css/cyberpunk.css` | 末尾追加一段“星际航行背景”。前面的原样式没动 |
-| `js/cyberpunk.js` | 加载 `voyage.js`；顶栏高亮拆成可重复调用的 `AwayCyber.mark()`；把顶栏的“友链”换成“航程”（第 8 节） |
+| `js/cyberpunk.js` | 加载 `voyage.js`；顶栏高亮拆成可重复调用的 `AwayCyber.mark()`；把顶栏的“友链”换成“电台”“日报”“航程”三格（第 8 节） |
 | `js/pages.js`、`css/pages.css` | 新增。栏目换装：歌词集（见第 11 节）、电影票根（见第 12 节）、航程（见第 13 节）。由 `cyberpunk.js` 加载，换页时 `voyage.js` 再调用 `AwayPages.run()` |
 | `voyage/index.html` | 新增栏目“航程”的页面，外壳照友链页，清单写在里面 |
+| `js/radio.js`、`css/radio.css` | 新增。星球电台的播放和换台、电台和日报两页的样式（见第 14 节）。由 `pages.js` 加载 |
+| `radio/index.html`、`daily/index.html` | 新增栏目“电台”“日报”。**自动生成，不要直接改**，改 `scripts/radio/` 里的数据再跑 `build.py` |
+| `img/radio/`、`img/daily/` | 新增。每首歌一颗星球的贴图、日报的历史照片 |
+| `scripts/radio/` | 新增。两页的数据、生成页面和星球的脚本，网页不加载 |
 | `img/voyage/` | 新增。星球静态图、实时星球的贴面、飞船 60 个朝向的图集、素材署名 |
 | `scripts/voyage/` | 新增。生成素材的 Blender 脚本和检查脚本，网页不加载 |
 
@@ -116,9 +120,12 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 - [x] 歌词集：深空电台（第 11 节）
 - [x] 电影票根：票根页面和 5 张票面图（第 12 节）
 - [x] 新栏目“航程”（第 13 节）
+- [x] 新栏目“电台”“日报”两页（第 14 节），设计稿博主看过同意；成品等博主看
 
 ### 未完成
 
+- [ ] 日报每天自动出一期、博主从手机发一首歌就多一颗星球：流程还没搭，现在要手动改数据、跑脚本
+- [ ] 国内网络下苹果试听能不能顺畅播放，要博主用手机试
 - [ ] 真机检查（iPhone、安卓、Windows 独显和核显），按结果调画质档
 - [ ] 真实网络下验证评论、百度统计、不蒜子。开发环境连不上这几个服务，只确认了脚本会被正常调用
 
@@ -142,6 +149,9 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 | 月球、火星、木星、木卫二、冥王星的明暗底图 | [NASA 3D Resources](https://github.com/nasa/NASA-3D-Resources)，NASA 素材一般不受版权保护，使用时遵守其使用指南；这里只用来做地形起伏和云带 |
 | 地球海陆分布 | [three-globe](https://github.com/vasturiano/three-globe) 示例图，MIT |
 | 电影票面图 `img/film/` | agy 用生图模型生成，提示词见 10.4。没有用剧照和官方标志，没有画演员的脸 |
+| 电台的 18 颗星球 `img/radio/` | `scripts/radio/planet.py` 程序生成，原创 |
+| 电台的 30 秒试听 | 苹果 iTunes 搜索接口给的试听地址，网页直接向苹果取，仓库里不存音频；按苹果的要求旁边放 Apple Music 链接 |
+| 日报的《地出》 | NASA AS08-14-2383，阿波罗 8 号 1968-12-24 拍摄，一般不受版权保护 |
 | 巨环造型 | 参考博主原有的 `img/bg/top.jpg` 重新建模，没有截取原图 |
 
 页面背景用到的素材只有上面这些。没有使用《流浪地球》的剧照、模型或标志。
@@ -164,7 +174,7 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 
 - 改背景和动画：只动 `js/voyage.js`、`js/globe.js`（由 `scripts/voyage/live/` 生成）、`img/voyage/`、`css/cyberpunk.css` 末尾那一段。
 - 不改文章和栏目页的 HTML。如果以后用 Hexo 重新生成，`css/cyberpunk.css` 和 `js/cyberpunk.js` 也要同步到 Hexo 源文件里，否则会被覆盖；`voyage/index.html` 放到 `source/voyage/index.html`，并在 `_config.yml` 的 `skip_render` 里加上 `voyage/index.html`。
-- **友链**：博主 2026-12-24 决定撤下，顶栏那一格由 `js/cyberpunk.js` 的 `addVoyage()` 换成“航程”。`links/index.html` 没删，旧地址 `/links/` 照样打得开；要恢复，去掉 `addVoyage()` 和 `css/cyberpunk.css` 里藏它的那条规则。
+- **友链**：博主 2026-12-24 决定撤下，顶栏那一格由 `js/cyberpunk.js` 的 `addVoyage()` 换成“电台”“日报”“航程”三格。`links/index.html` 没删，旧地址 `/links/` 照样打得开；要恢复，去掉 `addVoyage()` 和 `css/cyberpunk.css` 里藏它的那条规则。
 - 推送前跑一遍 `scripts/voyage/check.mjs`。
 - 本文件会随网站一起公开，不要写密钥、账号或个人信息。
 
@@ -370,3 +380,25 @@ talking 的样稿还没进仓库，等博主的头几条内容。
 - **清单怎么更新**：新文章、新电影会自动补进来（打开页面时读归档页和电影那篇）。**项目要手动加**，在 `voyage/index.html` 里照着写一行，日期用仓库创建那天。文章和电影最好也写进去，没有脚本时才看得到；没写的话 `check.mjs` 会提醒。
 - **降级**：没有脚本时是一张普通清单；没有画布时不开舷窗，尺子照常；系统设了“减少动态效果”时不飞，读到哪颗星就换成哪颗。
 - **检查**：`check.mjs` 里加了 18 项。
+
+## 14. 星球电台和深空日报（两页已做好，等博主看成品）
+
+**电台 `/radio/`**：把歌词集抽出来，一首歌一颗星球。左边是星球和飞船，右边是歌词和当时的感想，底下一排小星球按日期排，点哪颗就飞去哪颗。橙色按钮在页面里直接放苹果的 30 秒试听，飞船绕星球一圈正好放完，歌词跟着往下走。原来那篇歌词集没动，照样打得开。
+
+**日报 `/daily/`**：一份浅灰色的报纸。头版是当天那颗星球和歌，旁边是历史上的今天、航行黄历、离下一颗行星还有几天，下面是最近三篇“星球见闻”。见闻是虚构的，栏目名旁边写了“纯属虚构”。没有脚本也能看。
+
+### 怎么更新
+
+改完数据跑 `python3 scripts/radio/build.py`，两页就重新生成；日报往期会自动存到 `daily/<日期>/`，并带“上一期 / 下一期”。
+
+- **加一期日报**：在 `scripts/radio/daily.json` 的 `issues` 里加一条；要上新见闻就往 `tales` 里加一篇，版面自动取最近三篇。标题里的 `|` 是允许换行的地方。
+- **加一首歌**：在 `songs.json` 加一条（字段说明在 `build.py` 开头），再给它一颗星球：在 `planets.json` 写一份配方，跑 `python3 scripts/radio/planet.py <名字>` 生成贴图，再跑 `poster.mjs <名字>` 截静态图。
+- **见闻和日报正文由 agy 写**，博主不喜欢 Claude 写的版本。没有稿子的星球就不放见闻，不要临时编。
+
+### 几处要知道的
+
+- 歌的星球和八颗行星用同一套实时画法（`js/globe.js`），`js/voyage.js` 只多两个入口：`AwayVoyage.tune(所有歌, 去哪首, 是否直接出现)`、`AwayVoyage.lap(放到几分之几)`。灯只在背光面亮的星球，配方里写 `night`。
+- 列表里的歌名编号写成 `data-id`，**不要改回 `id`**：地址带 `#歌名` 时，浏览器会在加载完以后按 `id` 把页面滚下去，星球和歌名就被顶出屏幕。
+- 试听地址偶尔会变：放不出来时按曲目编号再问苹果一次，还不行就提示去听整首。《WTF》苹果没有试听，只放链接。
+- 顶栏现在有十格文字：窗口窄于 1380 收起左边的“01 / ARCHIVE”，窄于 1200 收起图标。
+- `check.mjs` 里加了 15 项，试听用一段静音代替，不去外网取。
