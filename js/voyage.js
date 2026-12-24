@@ -200,7 +200,7 @@
     var w = root.clientWidth || window.innerWidth, h = Math.max(window.innerHeight, small ? canvas.clientHeight : 0), d = scaleFor();
     if (w === W && h === H && d === D && veil) { return; } if (w !== W || h !== H) { craft = null; } // 窗口变了，飞船直接到新位置
     if (w !== W || h !== H) { backs = {}; brewing = []; } // 只是降画质时星空照旧用，不重算
-    W = w; H = h; D = d; canvas.width = Math.round(W * D); canvas.height = Math.round(H * D); makeVeil();
+    W = w; H = h; D = d; canvas.width = Math.round(W * D); canvas.height = Math.round(H * D); makeVeil(); textEdge();
   }
   // 星球在画面里的位置和大小；CSS 静态图用的是同一套公式（css/cyberpunk.css 里的 --star-*），改要一起改
   function place(id) {
@@ -473,7 +473,7 @@
   }
   // ---------------------------------------------------------------- 飞船：绕一圈 60 个朝向的预渲染图
   // 朝向 face（度）：0 船头向右，正数 = 船头朝屏幕里，-90 = 船头正对镜头，-180 = 船头向左
-  var SHIP = null, FACE = [14.24, -194.24], face = FACE[0]; // SHIP 由 ship.json 填充；停靠时船头略朝里，正好对上图集里的一格，不用两格叠着画
+  var SHIP = null, FACE = [14.24, -163.73], face = FACE[0]; // SHIP 由 ship.json 填充。停靠时正好对上图集里的一格，不用两格叠着画；朝右时船头略朝里、朝左时略朝外，侧面都接得到右边来的太阳光
   var SHEET = DIR + (small ? 'ship-s.webp' : 'ship.webp');
   function loadShip() {
     if (SHIP || !window.fetch) { return Promise.resolve(); }
@@ -554,9 +554,16 @@
       ship(k % 2 ? 20 : 8, q[0] * W + far, q[1] * H - far * .10 + 2 * wob(clock * .3 + k * 5), q[2] * W / 1440, .25, al * .85 * smooth(0, .16, p) * smooth(1, .84, p));
     });
   }
+  // 首页的飞船停在标题下面：标题折成两行、小字被挤低时，船跟着往下让，不压在字上
+  var below = 0; // 船要避开的文字的下边缘（像素），0 = 不用避
+  function textEdge() {
+    var e = document.querySelector('.voyage-log'), y = 0; if (!e) { below = 0; return; } if (W < H) { e = e.parentNode; } // 竖屏时左下那行小字也在船的位置上
+    y = e.offsetHeight; while (e) { y += e.offsetTop; e = e.offsetParent; } if (y !== below) { below = y; dirty = true; }
+  }
   function parkOf(star) {
     var p = PARK[star.id], u = W >= H ? W / 1440 : W / 620;
-    return W >= H ? [p[0] * W, p[1] * H, p[2] * u] : star.id === 'earth' ? [W * .20, H * .405, .14 * u] : [W * .81, H * .125, .125 * u];
+    if (star.id === 'earth') { var w = (W >= H ? p[2] : .14) * u, y = Math.max(H * (W >= H ? p[1] : .405), Math.min(below ? below + 1440 * w * .17 + 12 : 0, H * .84)); return [W * (W >= H ? p[0] : .20), y, w]; }
+    return W >= H ? [p[0] * W, p[1] * H, p[2] * u] : [W * .81, H * .125, .125 * u];
   }
 
   // ---------------------------------------------------------------- 跃迁星线：一盒子真实位置的星，被镜头甩在身后
@@ -638,7 +645,7 @@
     var d = t.dir, L = t.lane, a = t.pa, b = t.berth ? berth() : parkOf(t.to), c = course(u), k = boost(u), q = ease(0, .05, u) * (1 - ease(.04, .14, u)); // q：点火那一下船身先往后坐
     var e = d > 0 ? smooth(.62, .88, a[0] / W) : 0; // 本来就停在右边、又要往右飞：航道再靠右靠上一点，免得船头朝右、船却往左退
     var x = track([0, .40 + .06 * e, .68, 1], [a[0], L[1] + W * .085 * e, Math.max(L[4], L[1] + W * .085 * e), b[0]], u), y = track([0, .21 + .12 * e, .62, 1], [a[1], L[2] - H * .06 * e, L[5], b[1]], u), s = track([0, .36, .64, 1], [a[2], L[3] * 1.10, L[3] * .82, b[2]], u);
-    var f = mix(c[0] + c[1], FACE[0], ease(.58, .97, u)); f = mix(t.face, d > 0 ? f : -180 - f, ease(0, .42, u));
+    var f = mix(c[0] + c[1], d > 0 ? FACE[0] : -180 - FACE[1], ease(.58, .97, u)); f = mix(t.face, d > 0 ? f : -180 - f, ease(0, .42, u));
     return [x - d * W * .006 * q + W * .007 * k * wob(clock * 1.7), y + H * .008 * q + H * .012 * k * wob(clock * 1.4 + 7), s, f, .012 * k * wob(clock * 2.3 + 2), mix(.13, 1, ease(0, .15, u)) * (1 - .28 * ease(.32, .50, u)) * (1 - .82 * ease(.58, .90, u))];
   }
   function fly(t) {
@@ -994,7 +1001,7 @@
     p.className = 'voyage-log'; a.href = ROUTE;
     a.textContent = '🚀 已在宇宙中航行 ' + v.days + ' 天 · 飞越 ' + v.passed.length + ' 颗星球 · 累计航程 ' + v.au.toFixed(2) + ' AU';
     a.title = '从 2022 年 1 月 19 日建站起，按旅行者一号的速度（每秒约 17 公里）计算；已飞越：' + v.passed.map(function (s) { return s.name; }).join('、');
-    p.appendChild(a); head.appendChild(p);
+    p.appendChild(a); head.appendChild(p); textEdge(); if (window.ResizeObserver) { new window.ResizeObserver(textEdge).observe(head); } // 标题是逐字打出来的，折行后再量一次
   }
 
   // ---------------------------------------------------------------- 启动
