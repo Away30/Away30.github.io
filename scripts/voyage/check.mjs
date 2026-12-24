@@ -174,7 +174,7 @@ const journeyElse = async () => {
   const n = await open({ javaScriptEnabled: false }); await n.p.goto(B.url + '/voyage/', { waitUntil: 'load' }); await n.p.waitForTimeout(100); ok('航程：没有脚本也看得到清单', await n.p.locator('.hc-list a').count() >= 16 && await n.p.locator('.hc-list a').first().isVisible() && await n.p.evaluate(() => getComputedStyle(document.querySelector('.hc-list')).opacity === '1')); await n.x.close();
   const r = await open({ reducedMotion: 'reduce' }); await r.p.goto(B.url + '/voyage/', { waitUntil: 'load' }); await r.p.waitForSelector('.hc-live'); await r.p.waitForTimeout(300); await r.p.click('.hc-leap'); await r.p.waitForTimeout(400); await idle(r.p); await r.p.waitForTimeout(400);
   const calm = await r.p.evaluate(() => [window.AwayVoyage.state().p, window.AwayVoyage.state().here, window.AwayVoyage.stars[window.AwayVoyage.nearest(window.AwayVoyage.stats(Date.now()).p)].id, !!document.querySelector('.hc-now.hc-on')]); ok('航程：减少动态时不飞，只换成眼前那颗星', calm[0] === null && calm[1] === calm[2] && calm[3], calm.join()); await r.x.close();
-  const z = await open({ viewport: { width: 390, height: 844 } }); await z.p.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; }); await z.p.goto(B.url + '/voyage/', { waitUntil: 'load' }); await z.p.waitForSelector('.hc-live'); await z.p.evaluate(() => window.scrollTo({ top: 1500, behavior: 'instant' })); await z.p.waitForTimeout(300);
+  const z = await open({ viewport: { width: 390, height: 844 } }); await z.p.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; }); await z.p.goto(B.url + '/voyage/', { waitUntil: 'load' }); await z.p.waitForSelector('.hc-live'); await z.p.evaluate(() => window.scrollTo({ top: 1500, behavior: 'instant' })); await z.p.waitForFunction(() => +document.querySelector('.hc-hud b').textContent > 1, null, { timeout: 5000 }).catch(() => {});
   ok('航程：没有画布时不开舷窗，读数不和清单叠在一起', await z.p.evaluate(() => getComputedStyle(document.querySelector('.hc-hud')).backgroundImage !== 'none' && !document.querySelector('.hc-cap').offsetHeight && +document.querySelector('.hc-hud b').textContent > 1) && !z.errors.length, z.errors.join()); await z.x.close();
   const o = await open(); await o.p.clock.install({ time: new Date('2021-12-01T12:00:00') }); for (const u of ['/', '/voyage/']) { await o.p.goto(B.url + u, { waitUntil: 'load' }); await o.p.waitForTimeout(700); } ok('航程：设备时间早于建站日也不报错', await o.p.evaluate(() => document.documentElement.classList.contains('voyage-on') && !!document.querySelector('.hc-live')) && !o.errors.length, o.errors.join()); await o.x.close();
   const f = await open(); await f.x.route('**/archives/', async (q) => { const a = await q.fetch(); await q.fulfill({ response: a, body: (await a.text()).replace(/<a href="\/20/, (s) => `<a href="/2026/06/01/new-post/" class="list-group-item"><time>06-01</time><div class="archive-post-title">刚写的文章</div></a>${s}`) }); });
@@ -188,15 +188,27 @@ const degrade = async () => {
   const stars = await c.p.evaluate(() => window.AwayVoyage.stars.map((s) => [s.id, s.path])), miss = [];
   for (const [id, path] of stars) {
     await c.p.goto(B.url + path, { waitUntil: 'load' }); if (!(await c.p.evaluate(() => getComputedStyle(document.documentElement).backgroundImage)).includes(`/${id}.webp`)) miss.push(`${path} 的底图不是 ${id}`);
-    miss.push(...await c.p.evaluate((n) => Promise.all(['.webp', '-s.webp', '.webm', '.mp4'].map((e) => fetch(`/img/voyage/${n}${e}`, { method: 'HEAD' }).then((r) => (r.ok ? '' : `缺 ${n}${e}`)))).then((v) => v.filter(Boolean)), id));
+    miss.push(...await c.p.evaluate((n) => Promise.all(['.webp', '-s.webp', '-c.webp', '-c-s.webp', '-g.webp', '-g-s.webp'].map((e) => fetch(`/img/voyage/${n}${e}`, { method: 'HEAD' }).then((r) => (r.ok ? '' : `缺 ${n}${e}`)))).then((v) => v.filter(Boolean)), id));
   }
-  ok(`${stars.length} 个栏目各有自己的星球，静态图和视频齐全`, stars.length === 8 && !miss.length, miss.join('、'));
+  ok(`${stars.length} 个栏目各有自己的星球，静态图和实时贴面齐全`, stars.length === 8 && !miss.length, miss.join('、'));
   // 量右上角星球所在区域的平均亮度：纯底色约 10，有星球时明显更亮
   const q = await open(), png = (await n.p.screenshot({ clip: { x: 800, y: 90, width: 560, height: 220 } })).toString('base64');
   const lum = await q.p.evaluate(async (d) => { const i = new Image(); i.src = `data:image/png;base64,${d}`; await i.decode(); const k = document.createElement('canvas'); k.width = 56; k.height = 22; const g = k.getContext('2d'); g.drawImage(i, 0, 0, 56, 22); const v = g.getImageData(0, 0, 56, 22).data; let t = 0; for (let j = 0; j < v.length; j += 4) t += (v[j] + v[j + 1] + v[j + 2]) / 3; return t / (v.length / 4); }, png);
   ok('关掉脚本仍能看到星球', lum > 22, `平均亮度 ${lum.toFixed(1)}`);
   for (const t of [n, c, q]) await t.x.close();
 };
-await Promise.all([compare(), navigate(), degrade(), radio(), tickets(), journey(), journeyElse()]);
+// ---- 实时星球：每一页都换上了后台线程算的那颗，而且真的在转；没有后台线程时退回静态图，照样能飞
+const living = async () => {
+  const stars = [['earth', '/'], ['moon', '/archives/'], ['mars', '/categories/'], ['jupiter', '/tags/'], ['saturn', '/board/'], ['uranus', '/talking/'], ['neptune', '/about/'], ['pluto', '/links/']], miss = [];
+  await Promise.all([0, 1].map(async (k) => { const t = await open(); for (const [id, path] of stars.filter((_, i) => i % 2 === k)) {
+    await t.p.goto(B.url + path, { waitUntil: 'load' }); const on = await t.p.waitForFunction((n) => window.AwayVoyage && window.AwayVoyage.state().live.includes(n), id, { timeout: 20000 }).catch(() => null); if (!on) { miss.push(`${id} 没有换成实时星球`); continue; }
+    const count = () => t.p.evaluate((n) => window.AwayVoyage.state().orbs.filter((o) => o[0].replace(/-s$/, '') === n).reduce((a, o) => a + o[4], 0), id), a = await count(); await t.p.waitForTimeout(1500); if (await count() - a < 3) miss.push(`${id} 停着不动`); }
+    if (t.errors.length) miss.push(t.errors.join()); await t.x.close(); }));
+  ok('八颗星球都是实时算的，停靠时一直在转', !miss.length, miss.join('、'));
+  const w = await open(); await w.p.addInitScript(() => { window.Worker = undefined; }); await w.p.goto(B.url + '/', { waitUntil: 'load' }); await w.p.waitForTimeout(800); await w.p.evaluate(() => window.AwayVoyage.go('/tags/')); await w.p.waitForTimeout(400); await idle(w.p); await w.p.waitForTimeout(500);
+  const v = await w.p.evaluate(() => { const c = document.querySelector('canvas'), d = c.getContext('2d').getImageData(c.width * .55, c.height * .1, c.width * .4, c.height * .5).data; let a = 0; for (let i = 0; i < d.length; i += 4) a += d[i] + d[i + 1] + d[i + 2]; return [window.AwayVoyage.state().here, window.AwayVoyage.state().live.length, a / d.length * 4 / 3]; });
+  ok('没有后台线程时用静态图，照样能飞', v[0] === 'jupiter' && !v[1] && v[2] > 22 && !w.errors.length, JSON.stringify(v) + w.errors.join()); await w.x.close();
+};
+await Promise.all([compare(), navigate(), degrade(), radio(), tickets(), journey(), journeyElse()]); await living(); // 实时渲染吃 CPU，放在最后单独跑
 await browser.close(); A.s.close(); B.s.close(); rmSync(old, { recursive: true, force: true });
 console.log(bad ? `\n${bad} 项没通过` : '\n全部通过'); process.exit(bad ? 1 : 0);

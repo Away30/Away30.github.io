@@ -1,6 +1,6 @@
 # 星际航行改版 · 交接文档
 
-分支：`claude/loving-goldberg-wwvm6s`。**没有合并到 `main`，线上博客没有变化。** 合并要等博主确认。
+分支：`claude/upbeat-cannon-wd2x53`（2026-12-24 起，包含 `claude/loving-goldberg-wwvm6s` 的全部内容，再加上实时星球）。**没有合并到 `main`，线上博客没有变化。** 合并要等博主确认。
 
 目标：打开时仍认得出是原来的博客，但每次切换栏目都像一次星际旅行。
 
@@ -20,7 +20,7 @@ python3 -m http.server 8000
 npm i --no-save playwright && npx playwright install chromium && node scripts/voyage/check.mjs
 ```
 
-它会核对：原站 HTML 与 `main` 逐字节一致；38 个页面“飞过去”和“在原站直接打开”内容一致；前进、后退、连点、搜索和降级正常。
+它会核对：原站 HTML 与 `main` 逐字节一致；38 个页面“飞过去”和“在原站直接打开”内容一致；前进、后退、连点、搜索和降级正常；八颗星球都是实时算的，停靠时一直在转。
 
 ## 2. 技术架构
 
@@ -29,33 +29,37 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 | 文件 | 作用 |
 |---|---|
 | `js/voyage.js` | 新增。背景动画、飞行动画、站内跳转、航行小字，全部在这里，没有依赖 |
+| `js/globe.js` | 新增。实时星球的后台线程，由 `voyage.js` 启动。**自动生成，不要直接改**，源码在 `scripts/voyage/live/`，改完跑同目录的 `build.sh` |
 | `css/cyberpunk.css` | 末尾追加一段“星际航行背景”。前面的原样式没动 |
 | `js/cyberpunk.js` | 加载 `voyage.js`；顶栏高亮拆成可重复调用的 `AwayCyber.mark()`；把顶栏的“友链”换成“航程”（第 8 节） |
 | `js/pages.js`、`css/pages.css` | 新增。栏目换装：歌词集（见第 11 节）、电影票根（见第 12 节）、航程（见第 13 节）。由 `cyberpunk.js` 加载，换页时 `voyage.js` 再调用 `AwayPages.run()` |
 | `voyage/index.html` | 新增栏目“航程”的页面，外壳照友链页，清单写在里面 |
-| `img/voyage/` | 新增。星球静态图、循环视频、飞船 60 个朝向的图集、素材署名 |
+| `img/voyage/` | 新增。星球静态图、实时星球的贴面、飞船 60 个朝向的图集、素材署名 |
 | `scripts/voyage/` | 新增。生成素材的 Blender 脚本和检查脚本，网页不加载 |
 
 ### 为什么没用 WebGL
 
-博主的预览环境关着 WebGL，上一版因此整页全黑。这一版把三维场景提前渲染好，运行时只用 Canvas 2D 叠图，所有设备走同一条路径，不需要另做一套降级画面。
+博主的预览环境关着 WebGL，上一版因此整页全黑。现在的做法：星球由后台线程用 CPU 逐像素算（WebAssembly，不碰显卡），主线程只用 Canvas 2D 叠图，所有设备走同一条路径。
 
 ### 画面怎么来的
 
-1. `scripts/voyage/<星球>.py` 在 Blender 里建模，镜头绕星球转一小段，渲染约 40 张。
-2. `post.py` 做手绘化、光晕、大气边光和灯光闪烁，合成无缝循环视频。
-3. 网页上先画静态图，视频能播了再淡入；视频是黑底，用“剪影垫底 + 加亮叠加”的方式合到星空上。
+1. `scripts/voyage/<星球>.py` 在 Blender 里建模。`post.py` 渲染出静态图，打开页面第一眼看到的、以及降级时用的都是它。
+2. `scripts/voyage/live/` 把同一个模型的表面摊平成 6 块贴面：底色、起伏、灯光。空间站、天线、星环单独渲染成小图。
+3. 网页里 `js/globe.js` 把贴面贴回一颗真正的球，逐像素算太阳光、影子、起伏和自转，每帧输出一张图。飞行和停靠用的是同一颗星球，中途不换图，所以到站没有接缝。
+4. 会动的细节在 `voyage.js` 里直接画：喷焰、极光、星环、缆绳、引导灯。星空也是代码算的，没有用图片。
 
-星球重新生成用 `sh scripts/voyage/render.sh <名字> <临时目录>`；飞船先下载 [Pioneer](https://github.com/pioneerspacesim/pioneer) 仓库，再用 `PIONEER=<仓库> python ship.py atlas <目录> 0 1` 渲 60 个朝向，用 `shippack.py <目录> img/voyage` 拼成图集。需要 `pip install bpy numpy pillow` 和 ffmpeg。
+出图频率按机器快慢自动调：后台线程至少歇一半时间；算得慢就先降清晰度，还不行就换回静态图。
 
-流量：首屏背景约 0.25 MB 图片，页面稳定后再下载当前星球的视频（每颗 0.5–1.4 MB，首页地球加巨环共 2 MB）。其他星球只预取约 12 KB 的缩略图，鼠标停在栏目上才取大图。飞船图集电脑 0.6 MB、手机 0.4 MB，也在页面稳定后才下载；到手后切成 60 张小图再画（直接从大图里取会每帧多花约 8 毫秒）。
+静态图重新生成用 `sh scripts/voyage/render.sh <名字> <临时目录>`，实时贴面用 `sh scripts/voyage/live/render.sh <名字> <临时目录>`；飞船先下载 [Pioneer](https://github.com/pioneerspacesim/pioneer) 仓库，再用 `PIONEER=<仓库> python ship.py atlas <目录> 0 1` 渲 60 个朝向，用 `shippack.py <目录> img/voyage` 拼成图集。需要 `pip install bpy numpy pillow` 和 ffmpeg。
+
+流量：首屏背景约 0.25 MB 图片，页面稳定后再取当前星球的贴面。手机用小份，每颗约 50–600 KB；电脑先用小份，再加 0.15–1.7 MB 的大份换清晰（月球最大）。首页另加巨环，部分星球另加星环、天线等小图。其他星球只预取约 12 KB 的缩略图，鼠标停在栏目上才取贴面。飞船图集电脑 0.6 MB、手机 0.4 MB，也在页面稳定后才下载；到手后切成 60 张小图再画（直接从大图里取会每帧多花约 8 毫秒）。
 
 ### 一次点击发生了什么
 
 **内容和背景各走各的**，这是博主明确要求的：内容一直显示，动画只在背景里。
 
 - **内容**：目标页一到手，旧文字用 0.13 秒淡出，换掉标题区和 `<main>`，新文字淡入。两边都有正文框时，框不消失，只平滑改变高度。换好就能读、能点，不用等飞行结束。
-- **背景**：点击的同时起飞，驶离 → 跃迁 → 到达，2.3–2.5 秒，全程只画在画布上。飞船走正文框让出来的右侧空处，位置由 `laneOf()` 按目标页标题区高度算。
+- **背景**：点击的同时起飞，驶离 → 跃迁 → 到达，3.0–3.4 秒，全程只画在画布上。飞船走正文框让出来的右侧空处，位置由 `laneOf()` 按目标页标题区高度算。
 - **换页细节**：`<nav>`、页脚和搜索框一直是同一个；标题、`meta`、地址随之更新，再照 `js/boot.js` 重新初始化目录、灯箱、锚点、复制按钮和懒加载；评论脚本重新执行，百度统计和不蒜子各补记一次。
 - **出错**：任何一步失败，退回普通的整页跳转。
 
@@ -75,10 +79,11 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 
 | 情况 | 表现 |
 |---|---|
-| 正常 | 循环视频 + 完整飞行动画 |
-| 掉帧 | 自动降画质：先降分辨率、减少星线，再停视频只用静态图；仍低于约 15 帧才停掉动画，切换栏目时背景压暗后直接换星球，20 秒后再试着恢复飞行 |
-| 省流量模式或 2G/3G | 不下载视频，只用静态图 |
-| 视频不让自动播放（iPhone 低电量模式） | 停在静态图，飞行动画照常 |
+| 正常 | 实时星球 + 完整飞行动画。手机用小一半的贴面 |
+| 掉帧 | 自动降画质：先降分辨率、减少星线和云雾；仍低于约 15 帧才停掉动画和实时星球，切换栏目时背景压暗后直接换星球，20 秒后再试着恢复飞行 |
+| 省流量模式 | 不下载贴面，只用静态图，飞行动画照常 |
+| 2G/3G | 只用小份贴面 |
+| 浏览器太旧（没有后台线程或 WebAssembly）、贴面取不到、机器实在太慢 | 只用静态图，飞行动画照常 |
 | 系统开了“减少动态效果” | 不飞，背景压暗后换成目标星球 |
 | 画布不可用、脚本没加载 | CSS 里的星球静态图垫底，链接是普通跳转 |
 
@@ -105,7 +110,8 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 - [x] 关于海王星：深蓝风暴，风暴眼上方孤零零的探索基地和一根探测缆
 - [x] 友链冥王星：远处只剩一颗亮星的太阳，心形冰原（冥王星上真实存在），星际中转站和航标灯。友链后来从顶栏撤下，页面和星球都留着
 - [x] 八颗星之间的往返、跨星跳转、前进后退
-- [x] 星球缓慢转动、星空漂移、灯光闪烁、飞船悬停
+- [x] 八颗星球实时计算、整圈自转；巨环、星环、空间站轮环转动；喷焰、极光、缆绳、引导灯一直在动（2026-12-24 博主看过录屏，同意写入）
+- [x] 代码生成的星空，飞船悬停
 - [x] 首页航行小字
 - [x] 歌词集：深空电台（第 11 节）
 - [x] 电影票根：票根页面和 5 张票面图（第 12 节）
@@ -118,7 +124,10 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 
 ## 5. 已知问题
 
-- 星球是来回缓慢转动（正负 6 度，32 秒一个来回），不是一直往一个方向转。整圈自转需要的视频太大。
+- **速度**（2026-12-24，没有显卡加速的 4 核测试机，帧/秒）：1440 宽停靠 60、飞行 45–53；1920 宽 1.5 倍缩放飞行 39；手机尺寸停靠 60、飞行 58，模拟处理器慢 4 倍时飞行 30–36。真机还没测。
+- 月球起伏最多、最费算力，在上面那台测试机上，停靠时清晰度约为屏幕像素的八成，每秒刷新 14 次；木星是十成、23 次。
+- 飞木星和月球时，船快到站会从星球上边缘前面掠过，再停到外侧。
+- `img/voyage/` 里的 `*.webm`、`*.mp4`（共 16 MB）是上一版的循环视频，网页已经不用。还没删，等博主同意。
 - 各栏目原来的头图（`img/bg/` 下的照片）不再显示在标题区后面，由星球代替；图片文件和 HTML 里的引用都没有动，去掉 `css/cyberpunk.css` 末尾那段和 `voyage.js` 就会恢复。
 - 亮色模式只有标题区能看到星球，正文区仍是原来的浅色底，这是保留原设计。
 - **旧留言和访问量已经导出**（2026-12-24）：原来存在 LeanCloud 的两个应用里，[官方公告](https://docs.leancloud.cn/en/sdk/announcements/sunset-announcement/)说 2027-01-12 停服，之后销毁数据。博主激活应用后导出了 7 条留言（2022-01 到 2022-03）和 21 个计数（全站 4445 次访问、801 位访客，记到 2024-01-16），说说是 0 条，条数都和服务器一致。原始文件在博主手里，里面有访客邮箱，不要放进仓库。旧留言要不要放回留言板，等博主定。
@@ -147,12 +156,13 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 
    - 在 `scripts/voyage/` 新建 `<名字>.py`，照 `moon.py` 的结构写；`post.py` 开头的 `SC`（画幅宽度、偏移、半径）和 `rim`（大气颜色）各加一项，转角比例或主光方向特别的再写进 `SPIN`、`LIT`；
    - `sh scripts/voyage/render.sh <名字> <临时目录>`；
+   - `scripts/voyage/live/render.sh` 里照样加一行，再跑一遍；`js/voyage.js` 的 `GLOBES` 里写明画幅、自转轴、三盏太阳光；
    - `js/voyage.js` 的 `STARS`、`PARK`（飞船停靠位）、`FLEET`（远处小船）里各加一行；
    - `css/cyberpunk.css` 里把该页的静态底图换成新图。
 
 ## 8. 协作约定
 
-- 改背景和动画：只动 `js/voyage.js`、`img/voyage/`、`css/cyberpunk.css` 末尾那一段。
+- 改背景和动画：只动 `js/voyage.js`、`js/globe.js`（由 `scripts/voyage/live/` 生成）、`img/voyage/`、`css/cyberpunk.css` 末尾那一段。
 - 不改文章和栏目页的 HTML。如果以后用 Hexo 重新生成，`css/cyberpunk.css` 和 `js/cyberpunk.js` 也要同步到 Hexo 源文件里，否则会被覆盖；`voyage/index.html` 放到 `source/voyage/index.html`，并在 `_config.yml` 的 `skip_render` 里加上 `voyage/index.html`。
 - **友链**：博主 2026-12-24 决定撤下，顶栏那一格由 `js/cyberpunk.js` 的 `addVoyage()` 换成“航程”。`links/index.html` 没删，旧地址 `/links/` 照样打得开；要恢复，去掉 `addVoyage()` 和 `css/cyberpunk.css` 里藏它的那条规则。
 - 推送前跑一遍 `scripts/voyage/check.mjs`。

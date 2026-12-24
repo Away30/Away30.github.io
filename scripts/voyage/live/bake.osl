@@ -1,0 +1,15 @@
+/* 贴面展开：6 个方向各一块（3 列 2 行），每个像素从星球外面朝球心看。
+   块里的坐标 w 和方向的关系：w = u*(A - B*|u|)，中间密一点、边上疏一点，整球的分辨率大致均匀；四周多留 2 个像素给插值用。 */
+#include "stdcycles.h"
+float un(float w) { float A = 1.2732395, B = .2732395, a = fabs(w); return sign(w) * (A - sqrt(max(A * A - 4 * B * a, 0))) / (2 * B); }
+shader bake(float NN = 1024, float CX = 0, float CY = 0, float CZ = 0, float START = 12,
+            output point position = 0, output vector direction = 0, output color throughput = 1)
+{
+  point p = camera_shader_raster_position();
+  float x = p[0] * 3, y = (1 - p[1]) * 2; int f = (int)floor(x) + 3 * (int)floor(y); float s = NN / (NN - 4);
+  float a = un(((x - floor(x)) * 2 - 1) * s), b = un(((y - floor(y)) * 2 - 1) * s); vector d;
+  if (f == 0) d = vector(1, a, b); else if (f == 1) d = vector(-1, a, b); else if (f == 2) d = vector(a, 1, b);
+  else if (f == 3) d = vector(a, -1, b); else if (f == 4) d = vector(a, b, 1); else d = vector(a, b, -1);
+  d = normalize(d); point Q = point(CX, CY, CZ) + d * START;
+  position = point(Q[0], Q[1], -Q[2]); direction = vector(-d[0], -d[1], d[2]); throughput = 1; // 镜头空间的 z 朝后，和世界坐标反号
+}
