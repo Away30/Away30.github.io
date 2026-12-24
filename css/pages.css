@@ -69,6 +69,56 @@ html[data-user-color-scheme='light'] .ap-lyrics, html[data-user-color-scheme='li
 .markdown-body .ap-dec { position: relative; color: transparent; } .ap-dec > * { visibility: hidden; } .ap-dec::after { content: attr(data-s); position: absolute; inset: 0; overflow: hidden; color: var(--cyber-cyan); opacity: .6; word-break: break-all; }
 .ap-all .ap-song { margin: 0 0 1.25rem; padding: 1.45rem 1.6rem 1.5rem; border: 1px solid var(--cyber-line-soft); background: var(--ap-card); } .markdown-body .ap-all .ap-en { font-size: 1.08rem; } .markdown-body .ap-all .ap-zh { font-size: .92rem; } .ap-all .ap-pair { padding: .25rem 0; opacity: 1; transform: none; } .ap-all .ap-pair::before { display: none; } .markdown-body .ap-all .ap-by { padding-left: 0; }
 
+/* ===== 航程：一把从建站画到今天的尺子 ===== */
+.hc-board { width: min(592px, 54%); } .hc-board::after { display: none; }
+.hc { --x: 104px; --hc-film: #ffd2ae; --hc-proj: #bfe9ff; --hc-strong: #fff; --hc-paper: #0a141c; --hc-tick: rgba(145, 168, 178, .45); --hc-tick2: rgba(190, 214, 222, .85); --hc-wire: rgba(190, 214, 222, .55); --mono: "SFMono-Regular", "Cascadia Code", Menlo, "PingFang SC", monospace; position: relative; font-variant-numeric: tabular-nums; }
+html[data-user-color-scheme='light'] .hc { --hc-film: #8a4214; --hc-proj: #14566f; --hc-strong: #0a1a20; --hc-paper: #f4faf8; --hc-tick: rgba(16, 35, 42, .34); --hc-tick2: rgba(16, 35, 42, .7); --hc-wire: rgba(16, 35, 42, .42); }
+.hc-list { margin: 0; padding: 0; list-style: none; } .hc-note { margin: 0; padding: 0 1.6rem .4rem var(--x); color: var(--cyber-muted); font-size: .92rem; line-height: 1.75; }
+.hc-list li { display: flex; align-items: baseline; gap: .9rem; white-space: nowrap; color: var(--cyber-ink); }
+.hc-list time { flex: none; width: 6.4em; color: var(--cyber-muted); font: 700 .88rem/1.5 var(--mono); }
+.hc-list a, .hc-list span { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--cyber-ink); font-size: 1.12rem; line-height: 1.6; } .hc-list a:hover { color: var(--cyber-cyan); text-decoration: underline; text-underline-offset: .3em; }
+.hc-list small { margin-left: auto; padding-left: .6rem; color: var(--cyber-muted); font-size: .86rem; opacity: .75; }
+/* 脚本还没排好时先不露面；没有脚本就直接显示成普通列表 */
+.hc:not(.hc-live) { padding: 1.8rem 0 1.4rem; } .hc:not(.hc-live) .hc-list { padding: 0 1.6rem 0 var(--x); animation: hc-wait 1.5s step-end; } @keyframes hc-wait { from { opacity: 0; } }
+.hc-hud { position: sticky; top: 67px; z-index: 3; padding: 1.3rem 1.6rem 2.1rem var(--x); background: linear-gradient(var(--hc-paper) 82%, transparent); pointer-events: none; }
+.hc-hud b { color: var(--cyber-orange); font: 700 5.2rem/1 var(--mono); letter-spacing: -.05em; text-shadow: 0 0 34px rgba(255, 159, 85, .28); } .hc-hud i { margin-left: .6rem; color: var(--cyber-orange); font: 700 1.3rem/1 var(--mono); }
+.hc-hud p { margin: .7rem 0 0; color: var(--cyber-muted); font: 700 .98rem/1.5 var(--mono); white-space: nowrap; } .hc-hud em { margin-right: 1em; color: var(--cyber-ink); font-style: normal; }
+.hc-log { position: relative; } .hc-rule { position: absolute; left: 0; top: 0; overflow: visible; }
+.hc-rule path { fill: none; stroke: var(--hc-tick); } .hc-rule .hc-t2 { stroke: var(--hc-tick2); } .hc-rule text { fill: var(--cyber-muted); font: 700 13px/1 var(--mono); text-anchor: end; } .hc-rule .hc-axis { stroke: var(--cyber-line); } .hc-rule .hc-ahead { stroke-dasharray: 2 6; }
+.hc-rule g path { stroke: var(--hc-wire); } .hc-rule circle { fill: var(--hc-wire); stroke: none; }
+.hc-rule .hc-w-star path { stroke: var(--cyber-cyan); opacity: .8; } .hc-rule .hc-w-star circle { fill: var(--hc-paper); stroke: var(--cyber-cyan); stroke-width: 1.6; }
+.hc-rule .hc-on path, .hc-rule .hc-w-now path { stroke: var(--cyber-orange); stroke-width: 2; opacity: 1; } .hc-rule .hc-on circle, .hc-rule .hc-w-now circle { fill: var(--cyber-orange); stroke: none; r: 4.5px; }
+/* 已经飞过的刻度：从起点亮到读到的地方 */
+.hc-gone { position: absolute; width: 2px; height: 1px; margin-left: -1px; transform-origin: 0 0; background: var(--cyber-orange); opacity: .8; }
+.hc-live .hc-list li { position: absolute; left: var(--x); right: var(--hc-r, 1.6rem); transform: translateY(-50%); }
+.hc-live .hc-list li > :nth-child(2) { transform-origin: 0 60%; transition: font-size .18s ease, color .18s ease; }
+.hc-list .hc-film a { color: var(--hc-film); } .hc-list .hc-proj a { color: var(--hc-proj); font: 700 1.02rem/1.6 var(--mono); }
+.hc-list .hc-star time, .hc-list .hc-star span, .hc-list .hc-star small { color: var(--cyber-cyan); } .hc-list .hc-star span { font-size: 1.3rem; font-weight: 700; letter-spacing: .06em; }
+.hc-list .hc-now time, .hc-list .hc-now span, .hc-list .hc-now small { color: var(--cyber-orange); opacity: 1; } .hc-list .hc-now span { font-size: 1.5rem; font-weight: 700; }
+.hc-list .hc-on time { color: var(--cyber-orange); } .hc-list .hc-on a { color: var(--hc-strong); font-size: 1.45rem; font-weight: 700; } .hc-list .hc-proj.hc-on a { font-size: 1.24rem; } .hc-list .hc-on small { opacity: 1; }
+.hc-list .hc-star.hc-on time { color: var(--cyber-cyan); } .hc-list .hc-star.hc-on span { font-size: 1.5rem; } .hc-rule .hc-w-star.hc-on path { stroke: var(--cyber-cyan); } .hc-rule .hc-w-star.hc-on circle { fill: var(--cyber-cyan); r: 5.5px; }
+.hc-cap { display: none; position: fixed; right: max(84px, calc(50vw - 555px)); bottom: 54px; color: #f4fcfa; text-align: right; text-shadow: 0 2px 18px #02060a, 0 0 4px rgba(2, 6, 10, .8); pointer-events: none; transition: opacity .35s ease; } .hc-cap.hc-dim, .hc-cap.hc-off { opacity: 0; }
+.hc-cap b { display: block; font: 700 3.1rem/1.15 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; letter-spacing: .06em; } .hc-cap span { color: #d5e6e8; font: 700 1.02rem/1.6 var(--mono); }
+/* 标题区和下面的内容框左边对齐 */
+#banner .page-header.hc-head { width: min(100%, 1140px); max-width: none; padding: 0 15px; } @media (max-width: 1199.98px) { #banner .page-header.hc-head { width: min(100%, 960px); } } @media (max-width: 991.98px) { #banner .page-header.hc-head { width: min(100%, 720px); } } @media (max-width: 767.98px) { #banner .page-header.hc-head { width: 100%; padding: 0 1.1rem; } }
+.hc-said { margin: 1.35rem 0 0; color: #c3d2d6; font-size: 1rem; line-height: 1.7; font-variant-numeric: tabular-nums; text-shadow: 0 0 3px #04090d, 0 0 8px #04090d, 0 0 16px #04090d; }
+.hc-leap { min-height: 44px; margin-top: 1rem; padding: 0 1.3rem; color: #17110b; background: #ff9f55; border: 0; font: inherit; font-weight: 700; cursor: pointer; } .hc-leap:hover { background: #ffb67c; } .hc-leap:focus-visible { outline: 2px solid #77f5e2; outline-offset: 3px; }
+html.at-voyage main { background: none !important; } html.at-voyage .hc-cap { display: block; } .hc-live .hc-list a { scroll-margin: 45vh 0 25vh; } .hc-list .hc-next { opacity: .5; } .hc-list .hc-now + .hc-next { opacity: 1; } .hc-rule .hc-w-now + g ~ g { opacity: .5; } html.voyage-flying:not([data-user-color-scheme='light']) .hc-board#board { background: rgba(11, 20, 28, .92); }
+@media (max-width: 1199px) and (min-width: 760px) { .hc { --hc-r: 1rem; } .hc-list li { gap: .65rem; } .hc-list time { width: 6.1em; font-size: .82rem; } .hc-list .hc-proj a { font-size: .94rem; } .hc-list .hc-on a { font-size: 1.28rem; } .hc-list .hc-proj.hc-on a { font-size: 1.06rem; } }
+@media (max-height: 560px) { #banner .hc-head { padding-top: 40px !important; } #banner .hc-head::before, #banner .hc-head::after { display: none; } .hc-hud { padding-top: .8rem; padding-bottom: 1rem; } .hc-hud b { font-size: 2.6rem; } .hc-hud p { margin-top: .3rem; font-size: .86rem; } .hc-cap { bottom: 20px; } .hc-cap b { font-size: 2.2rem; } }
+/* 窄的时候日期在上、标题在下 */
+.hc-slim { --x: 72px; } .hc-slim .hc-list li { right: 1rem; flex-wrap: wrap; gap: 0 .6rem; } .hc-slim .hc-list time { width: auto; font-size: .8rem; line-height: 1.3; order: 0; } .hc-slim .hc-list small { order: 1; padding: 0; font-size: .8rem; line-height: 1.3; }
+.hc-slim .hc-list a, .hc-slim .hc-list span { order: 2; flex: 0 0 100%; line-height: 1.45; } .hc-slim .hc-list .hc-on a { font-size: 1.25rem; } .hc-slim .hc-list .hc-proj a { font-size: 1.02rem; } .hc-slim .hc-list .hc-proj.hc-on a { font-size: 1.1rem; } .hc-slim .hc-hud { padding-left: 1.1rem; }
+/* 竖屏：屏幕上半截是舷窗，看得到星球；清单从舷窗下面滚过去（画布盖在清单上面，只露上半截） */
+@media (orientation: portrait), (max-width: 759px) {
+  .hc-board { width: auto; } html.at-voyage .hc-board#board { z-index: auto; } .hc:not(.hc-live) { --x: 1.1rem; } html.at-voyage { background-image: none !important; }
+  html.at-voyage #voyage { z-index: 4; clip-path: inset(0 0 calc(100% - var(--hc-win, 60vh)) 0); } html.at-voyage header { z-index: 6; }
+  .hc-hud { padding: 1rem 1rem .8rem 1.1rem; } html.at-voyage .hc-hud { top: 68px; z-index: 5; background: none; } .hc-hud b { font-size: 3.5rem; } .hc-hud i { font-size: 1rem; } .hc-hud p { margin-top: .35rem; font-size: .84rem; } .hc-hud em, .hc-hud span { display: block; margin: 0; }
+  .hc-glass b, .hc-glass i { color: #ff9f55; } .hc-glass p { color: #a9bcc2; text-shadow: 0 0 6px #04090d, 0 0 12px #04090d; } .hc-glass em { color: #eef7f5; }
+  #banner .hc-head::before, #banner .hc-head::after { display: none; } #banner .page-header.hc-head { padding-top: 56px; } html.at-voyage #banner::before { background: linear-gradient(rgba(4, 9, 13, .62), rgba(4, 9, 13, .5) 70%, transparent); } .hc-said { margin-top: .8rem; } .hc-note { padding-right: 1rem; }
+  .hc-cap { right: 16px; bottom: auto; top: var(--hc-win, 44vh); z-index: 5; transform: translateY(calc(-100% - 12px)); } .hc-cap b { font-size: 1.9rem; } .hc-cap span { font-size: .84rem; }
+}
+
 @media (max-width: 767px) {
   .ap-stub { transform: none; }
   .ap-ticket { margin-bottom: 2.8rem; } .ap-pass { grid-template-columns: 1fr; } .ap-ticket > .ap-text { padding: 1.1rem .2rem 0; } .markdown-body .ap-main h2 { margin: 0 1rem .85rem; font-size: 1.3rem; } .ap-seal { margin: 0; } .ap-main { padding: 1.05rem 0 0; border-right: 1px solid var(--cyber-line-soft); border-bottom: 0;

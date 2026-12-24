@@ -1,6 +1,6 @@
 /*
- * 栏目换装，目前两篇：电影票根博物馆 → 一部电影一张票；歌词集 → 深空电台（日期就是频率，一首歌一个台）。
- * 只搬动和包裹原有节点，不改一个字；格式认不出来、样式没加载到、没有脚本时，看到的都是原页面。
+ * 栏目换装：电影票根博物馆 → 一部电影一张票；歌词集 → 深空电台（日期就是频率，一首歌一个台）；航程 → 一把从建站画到今天的尺子。
+ * 前两篇只搬动和包裹原有节点，不改一个字；格式认不出来、样式没加载到、没有脚本时，看到的都是原页面。
  * 由 js/cyberpunk.js 加载；站内换页后 js/voyage.js 再调用一次 AwayPages.run()。
  */
 (function () {
@@ -248,6 +248,124 @@
     });
   }
 
+  // 航程：从建站那天一路飞到今天。清单写在 voyage/index.html 里，这里按天数摆到一把尺子上，再插进路过的星球和今天的位置；
+  // 往下滚时把读到的日期告诉背景（js/voyage.js 的 AwayVoyage.ride），飞船就飞到那天的地方
+  var PX = 1.7, DAY0 = Date.UTC(2022, 0, 19); // 一天多少像素；建站那天
+  function dayOf(y, m, d) { return (Date.UTC(y, m - 1, d) - DAY0) / 864e5; }
+  function dotted(d) { return d.getFullYear() + '.' + ('0' + (d.getMonth() + 1)).slice(-2) + '.' + ('0' + d.getDate()).slice(-2); }
+  function comma(n) { return Math.floor(n).toLocaleString('en-US'); }
+  function between(xs, ys, x) { // 折线插值，两头截住
+    if (x <= xs[0]) { return ys[0]; }
+    for (var i = 1; i < xs.length; i++) { if (x <= xs[i]) { return ys[i - 1] + (ys[i] - ys[i - 1]) * (x - xs[i - 1]) / (xs[i] - xs[i - 1]); } }
+    return ys[ys.length - 1];
+  }
+  function route(box) {
+    var V = window.AwayVoyage; if (!V) { setTimeout(function () { if (box.isConnected) { route(box); } }, 50); return; }
+    var list = box.querySelector('.hc-list'), log = el('div', 'hc-log'), hud = el('div', 'hc-hud'), num = txt('b', '', ''), sub = el('p'), main = txt('em', '', ''), rest = txt('span', '', ''), cap = el('div', 'hc-cap'), star = txt('b', '', ''), when = txt('span', '', '');
+    var rule = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), gone = el('i', 'hc-gone'), tall = matchMedia('(orientation: portrait), (max-width: 759px)'), rows = [], ys = [], days = [], legY = [], legP = [], now = V.stats(Date.now()), on = null, line = 0, end0 = 0, slim = false, dirty = true, root = document.documentElement, foot = document.querySelector('footer'), sky = !!document.getElementById('voyage'); // sky：有没有画布。没有就没有舷窗，按普通清单排
+    [hud, cap, rule].forEach(function (n) { n.setAttribute('aria-hidden', 'true'); }); rule.setAttribute('class', 'hc-rule');
+    [num, txt('i', '', 'AU'), sub].forEach(function (n) { hud.appendChild(n); }); [main, rest].forEach(function (n) { sub.appendChild(n); }); [star, when].forEach(function (n) { cap.appendChild(n); });
+    box.insertBefore(hud, box.firstChild); box.insertBefore(log, list); [rule, gone, list].forEach(function (n) { log.appendChild(n); }); box.appendChild(cap); box.classList.add('hc-live'); root.classList.toggle('at-voyage', sky);
+    alive.push(function () { V.ride(null); root.classList.remove('at-voyage'); root.style.removeProperty('--hc-win'); });
+
+    // 标题下面：现在的总数，和一个直接飞到今天的按钮
+    var head = document.querySelector('#banner .page-header'), total = txt('span', '', ''), said = el('p', 'hc-said', [document.createTextNode('已经飞了 ' + now.days + ' 天，'), total, document.createTextNode(' 公里。' + (now.next ? (wait(now.next) ? '再过 ' + wait(now.next) + ' 天到' : '今天到') + now.next.name + '。' : ''))]), leap = txt('button', 'hc-leap', '飞到今天');
+    leap.type = 'button'; leap.addEventListener('click', toNow); if (head) { head.appendChild(said); head.appendChild(leap); }
+
+    function wait(s) { return Math.floor(s.au / V.daily) - now.days; } // 还有几天到
+    function row(cls, date, name, note) { return el('li', cls, [txt('time', '', date), txt('span', '', name), txt('small', '', note)]); }
+    function port() { return sky && tall.matches; } // 竖屏：上半截是舷窗
+    function narrow() { return tall.matches || box.clientWidth < 460; } // 放不下一行：日期在上，标题在下
+    function onDay(d) { return new Date(new Date(2022, 0, 19).getTime() + d * 864e5); }
+    function build() { // 重排一遍：清单、刻度、引线
+      now = V.stats(Date.now()); slim = narrow(); box.classList.toggle('hc-slim', slim); var t = now.au / V.daily, X = slim ? 46 : 62, X2 = slim ? 64 : 94, gap = slim ? 64 : 56;
+      Array.prototype.forEach.call(list.querySelectorAll('.hc-star, .hc-now'), function (n) { n.remove(); });
+      rows = Array.prototype.map.call(list.children, function (li) { var q = li.querySelector('time').getAttribute('datetime').split('-'), k = li.querySelector('small').textContent; li.className = k === '电影' ? 'hc-film' : k === '项目' ? 'hc-proj' : ''; return { li: li, day: dayOf(q[0], q[1], q[2]) }; });
+      V.stars.forEach(function (s, i) { if (s.au > now.au) { return; } var d = s.au / V.daily; rows.push({ li: row('hc-star', dotted(onDay(d)), s.name, i ? '第 ' + Math.floor(d) + ' 天飞过' : '出发'), day: d, star: i }); });
+      rows.sort(function (a, b) { return a.day - b.day || (a.star === undefined) - (b.star === undefined); });
+      rows.push({ li: row('hc-now', dotted(new Date()), '今天', '第 ' + now.days + ' 天'), day: t, now: true });
+      var here = rows.length, far = t; // 今天以后：还没到的星球。隔得太远的不按比例画，尺子改成虚线
+      V.stars.forEach(function (s, i) { if (s.au <= now.au) { return; } var d = s.au / V.daily; far = Math.min(d, far + 90 / PX); rows.push({ li: row('hc-star hc-next', dotted(onDay(d)), s.name, wait(s) ? '还有 ' + comma(wait(s)) + ' 天' : '今天到'), day: d, tick: far, star: i }); });
+      // 标签挤在一起的地方往上下两边匀开，次序不变、离真实位置最近（保序回归），再用引线连回去
+      var off = [], pool = [], y = [], i;
+      rows.forEach(function (r, k) {
+        list.appendChild(r.li); r.t = (r.tick === undefined ? r.day : r.tick) * PX; off[k] = k ? off[k - 1] + gap + (r.star !== undefined || rows[k - 1].star !== undefined ? 14 : 0) : 0; pool.push({ s: r.t - off[k], n: 1 });
+        for (var q = pool.length - 1; q && pool[q - 1].s / pool[q - 1].n > pool[q].s / pool[q].n; q--) { pool[q - 1].s += pool[q].s; pool[q - 1].n += pool[q].n; pool.pop(); }
+      });
+      pool.forEach(function (q) { for (i = 0; i < q.n; i++) { y.push(Math.max(q.s / q.n, -64) + off[y.length]); } }); // 开头几条最多往上挪 64 像素
+      var top = 40 - Math.min(0, y[0]), end = top + t * PX, high = top + y[y.length - 1] + 70, d1 = '', d2 = '', nums = '', wires = '';
+      for (i = 0; i * .1 <= now.au; i++) { var yy = (top + i * .1 / V.daily * PX).toFixed(1); if (i % 10) { d1 += 'M' + (X - (i % 5 ? 7 : 12)) + ' ' + yy + 'H' + X; } else { d2 += 'M' + (X - 20) + ' ' + yy + 'H' + X; nums += '<text x="' + (X - 26) + '" y="' + (+yy + 4.5) + '">' + i / 10 + '</text>'; } }
+      rows.forEach(function (r, k) {
+        r.y = top + y[k]; r.t += top; r.li.style.top = r.y.toFixed(1) + 'px';
+        wires += '<g class="' + (r.star !== undefined ? 'hc-w-star' : r.now ? 'hc-w-now' : '') + '"><path d="M' + X + ' ' + r.t.toFixed(1) + 'L' + (X + 13) + ' ' + r.y.toFixed(1) + 'H' + X2 + '"/><circle cx="' + X + '" cy="' + r.t.toFixed(1) + '" r="' + (r.star !== undefined ? 5 : 3) + '"/></g>';
+      });
+      log.style.height = high + 'px'; rule.setAttribute('height', high); rule.setAttribute('width', X2);
+      rule.innerHTML = '<path class="hc-t1" d="' + d1 + '"/><path class="hc-t2" d="' + d2 + '"/>' + nums + '<path class="hc-axis" d="M' + X + ' ' + top + 'V' + end + '"/><path class="hc-axis hc-ahead" d="M' + X + ' ' + end + 'V' + high + '"/>' + wires;
+      Array.prototype.forEach.call(rule.querySelectorAll('g'), function (n, k) { rows[k].wire = n; });
+      gone.style.left = X + 'px'; gone.style.top = top + 'px'; ys = []; days = []; rows.slice(0, here).forEach(function (r) { ys.push(r.y - 7, r.y + 7); days.push(r.day, r.day); }); end0 = rows[here - 1].y; // 每条前后各留几个像素，读数停在它那一天
+      on = null; dirty = true; seat();
+    }
+    // 屏幕上读数的那条线，和“第几颗星出现在哪”
+    function seat() {
+      var h = window.innerHeight, up = port() ? h * .44 : hud.getBoundingClientRect().height + 67; line = up + (h - up) * (port() ? .42 : .5);
+      var y0 = Math.min(line - (log.getBoundingClientRect().top + window.pageYOffset), ys[0] - 40);
+      legY = [y0]; legP = [.10]; rows.forEach(function (r) { if (r.star > 0 && r.day <= now.au / V.daily) { legY.push(r.y); legP.push(r.star); } }); legY.push(end0); legP.push(now.p); dirty = true;
+    }
+    function put(n, v) { if (n.textContent !== v) { n.textContent = v; } }
+    var seen = -1, cam = -2, ticked = 0, goal = .1, atNow = false;
+    function read() { // 读数线落在尺子上的哪一点；页面快到底时往下补一点，保证能读到今天
+      var y = line - log.getBoundingClientRect().top, left = root.scrollHeight - window.innerHeight - window.pageYOffset, end = end0, miss = end - (y + left); return Math.min(end, miss > 0 ? y + miss * Math.pow(clamp(1 - left / 700, 0, 1), 2) : y);
+    }
+    function show() {
+      var y = read(), d = between(ys, days, y), best = null, au = d * V.daily; atNow = y >= end0 - 8; goal = between(legY, legP, y);
+      rows.forEach(function (r) { var q = Math.abs(r.y - y); if (q < 31 && (!best || q < Math.abs(best.y - y))) { best = r; } });
+      if (best !== on) { if (on) { on.li.classList.remove('hc-on'); on.wire.classList.remove('hc-on'); } on = best; if (on) { on.li.classList.add('hc-on'); on.wire.classList.add('hc-on'); } }
+      put(num, au.toFixed(2)); gone.style.transform = 'scaleY(' + Math.max(0, d * PX).toFixed(1) + ')';
+      if (!atNow) { put(main, '第 ' + Math.floor(d) + ' 天'); put(rest, d < 1 ? '从地球出发' : '离地球 ' + (au * 1.495978707).toFixed(2) + ' 亿公里'); }
+      if (port()) { var head = box.getBoundingClientRect().top, win = Math.max(window.innerHeight * .44, head); root.style.setProperty('--hc-win', win.toFixed(0) + 'px'); cap.classList.toggle('hc-off', head > window.innerHeight * .30); hud.classList.toggle('hc-glass', head < win - 60); } // hc-glass：读数已经挪到舷窗上，用浅色字
+      else { cap.style.transform = 'translateY(' + Math.min(0, foot.getBoundingClientRect().top - window.innerHeight + 30).toFixed(0) + 'px)'; } // 页脚上来时星名往上让
+    }
+    function name(k) { // 右下角：眼前是哪颗星
+      cam = k; cap.classList.toggle('hc-dim', k < 0); if (k < 0) { return; }
+      var s = V.stars[k], d = dotted(onDay(s.au / V.daily)); put(star, s.name); put(when, !k ? d + ' 出发' : s.au <= now.au ? d + ' 飞过' : (wait(s) ? '还有 ' + comma(wait(s)) + ' 天，' + d + ' 到' : d + ' 今天到'));
+    }
+    // 从现在读到的地方一直滚到今天，路过每颗星的时间差不多长；中途滚动、点按就停下
+    function toNow() {
+      var y1 = end0 - line + log.getBoundingClientRect().top + window.pageYOffset, max = root.scrollHeight - window.innerHeight; y1 = Math.min(y1, max);
+      if (still.matches) { window.scrollTo({ top: y1, behavior: 'instant' }); return; }
+      var p0 = goal, p1 = now.p, T = 900 + 1050 * Math.max(0, p1 - p0), t0 = 0, y0 = window.pageYOffset, base = log.getBoundingClientRect().top + y0, stop = false, evs = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+      function halt() { stop = true; evs.forEach(function (e) { window.removeEventListener(e, halt); }); }
+      function step(t) {
+        if (stop || !box.isConnected) { halt(); return; } t0 = t0 || t; var k = clamp((t - t0) / T, 0, 1), e = k < .5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k), y = between(legP, legY, p0 + (p1 - p0) * e) - line + base;
+        window.scrollTo({ top: clamp(k === 1 ? y1 : Math.max(y, y0), 0, max), behavior: 'instant' }); if (k < 1) { requestAnimationFrame(step); } else { halt(); }
+      }
+      setTimeout(function () { evs.forEach(function (e) { window.addEventListener(e, halt, { passive: true }); }); }, 60); requestAnimationFrame(step);
+    }
+    // 以后发了新文章、看了新电影，归档页和电影那篇里会先有，自动补进来
+    function fresh() {
+      var known = {}, film = ''; Array.prototype.forEach.call(list.querySelectorAll('a[href]'), function (a) { known[decodeURI(a.getAttribute('href'))] = a; if (/#/.test(a.getAttribute('href'))) { film = a.getAttribute('href').split('#')[0]; } });
+      function add(href, name, y, m, d, kind) {
+        var key = decodeURI(href), date = [y, ('0' + +m).slice(-2), ('0' + +d).slice(-2)]; if (known[key]) { put(known[key], name); return 0; }
+        var a = txt('a', '', name), li = el('li', '', [txt('time', '', date.join('.')), a, txt('small', '', kind)]); a.href = href; li.firstChild.setAttribute('datetime', date.join('-')); list.appendChild(li); known[key] = a; return 1;
+      }
+      function page(u) { return fetch(u).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) { return new DOMParser().parseFromString(t, 'text/html'); }); }
+      Promise.all([page('/archives/'), film ? page(film) : null]).then(function (docs) {
+        if (!box.isConnected) { return; } var n = 0;
+        Array.prototype.forEach.call(docs[0].querySelectorAll('.list-group-item[href]'), function (a) { var m = /^\/(\d{4})\/(\d\d)\/(\d\d)\//.exec(a.getAttribute('href')), t = a.querySelector('.archive-post-title'); if (m && t) { n += add(a.getAttribute('href'), t.textContent.trim(), m[1], m[2], m[3], '文章'); } });
+        var body = docs[1] && docs[1].querySelector('.markdown-body'); if (body) { blocks(body, 'h2', /^H[12]$/).forEach(function (b) { var m = /观于\s*(\d{4})\.(\d{1,2})\.(\d{1,2})/.exec(b.rest.map(function (p) { return p.textContent; }).join(' ')); if (m) { n += add(film + '#' + encodeURIComponent(b.h.id), b.h.textContent.trim(), m[1], m[2], m[3], '电影'); } }); }
+        if (n) { build(); }
+      }).catch(function () { /* 取不到就只显示页面里写好的 */ });
+    }
+    build(); show(); fresh();
+    var ro = new ResizeObserver(function () { seat(); }), flip = function () { build(); }, size = function () { if (narrow() !== slim) { build(); } else { seat(); } }; ro.observe(hud); ro.observe(document.querySelector('header') || hud); window.addEventListener('resize', size); if (tall.addEventListener) { tall.addEventListener('change', flip); }
+    alive.push(function () { ro.disconnect(); window.removeEventListener('resize', size); if (tall.removeEventListener) { tall.removeEventListener('change', flip); } });
+    loop(box, function (dt, t) {
+      if (window.pageYOffset !== seen || dirty) { seen = window.pageYOffset; dirty = false; show(); }
+      V.ride(goal, atNow); var w = V.where(), k = w < 0 ? -1 : V.nearest(w); if (k !== cam) { name(k); }
+      if (t - ticked > 70) { ticked = t; var km = V.stats(Date.now()).km; if (atNow) { put(main, comma(km) + ' 公里'); put(rest, '每秒多 17 公里'); } if (seen < window.innerHeight) { put(total, comma(km)); } }
+    });
+  }
+
   // 光标附近的边框发亮（有鼠标的设备）
   if (matchMedia('(hover: hover)').matches) {
     document.addEventListener('pointermove', function (e) {
@@ -257,14 +375,17 @@
 
   var styled = null;
   function style() { // 样式到了才换装，否则会闪一下没样式的样子；加载失败就不换
-    if (!styled) { styled = new Promise(function (ok, no) { var l = el('link'); l.rel = 'stylesheet'; l.href = '/css/pages.css'; l.onload = function () { styled.ready = true; ok(); }; l.onerror = no; document.head.appendChild(l); }); }
+    if (!styled) {
+      var had = document.querySelector('link[href="/css/pages.css"]'), here = !!(had && had.sheet); // 航程页自己就带着这份样式
+      styled = new Promise(function (ok, no) { if (here) { ok(); return; } var l = had || el('link'); l.addEventListener('load', function () { styled.ready = true; ok(); }); l.addEventListener('error', no); if (!had) { l.rel = 'stylesheet'; l.href = '/css/pages.css'; document.head.appendChild(l); } });
+      styled.ready = here;
+    }
     return styled;
   }
   function run() {
     alive.splice(0).forEach(function (f) { f(); }); // 收掉上一页的监听和动画
-    var body = document.querySelector('.markdown-body');
-    var path = decodeURIComponent(window.location.pathname), dress = /电影票根/.test(path) ? films : /歌词集/.test(path) ? lyrics : null;
-    if (!body || !dress || /\bap-/.test(body.className)) { return; }
+    var path = decodeURIComponent(window.location.pathname), dress = /^\/voyage\//.test(path) ? route : /电影票根/.test(path) ? films : /歌词集/.test(path) ? lyrics : null, body = document.querySelector(dress === route ? '.hc' : '.markdown-body');
+    if (!body || !dress || /\b(ap-|hc-live)/.test(body.className)) { return; }
     var go = function () { if (body.isConnected) { dress(body); } }, s = style();
     if (s.ready) { go(); } else { s.then(go, function () { /* 保持原页面 */ }); }
   }

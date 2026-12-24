@@ -314,6 +314,12 @@ header {
   text-shadow: 0 0 26px rgba(119, 245, 226, 0.18);
 }
 
+/* 标题逐字打出来之前就占好一行，下面的文字不会跳 */
+#subtitle::before {
+  content: "\200b";
+  letter-spacing: 0;
+}
+
 .post-meta {
   color: var(--cyber-muted);
 }
@@ -1120,6 +1126,26 @@ html.voyage-flying:not([data-user-color-scheme='light']) #board {
     letter-spacing: 0;
     white-space: nowrap;
   }
+}
+
+.voyage-log a {
+  color: inherit;
+}
+
+.voyage-log a:hover {
+  color: var(--cyber-cyan);
+}
+
+/* 顶栏的“友链”由脚本换成“航程”（js/cyberpunk.js），换好之前先藏住，位置留着 */
+#navbar .nav-link[href="/links/"] {
+  visibility: hidden;
+}
+
+#navbar #nav-voyage svg {
+  width: 1.05em;
+  height: 1.05em;
+  margin-right: 0.34rem;
+  color: var(--cyber-orange);
 }
 
 @media print {
