@@ -39,10 +39,20 @@
     }
   }
 
+  // 顶栏最后一格：友链撤下，换成“航程”。原站 HTML 一个字节都不改，所以在这里换
+  function addVoyage() {
+    var link = document.querySelector('#navbar .nav-link[href="/links/"]');
+    if (!link) return;
+    link.setAttribute('href', '/voyage/');
+    link.innerHTML = '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M14.7 1.3c-3.7-.5-6.8.8-8.9 3.8l-2.7.4L1.2 8.2l2.7.5 3.4 3.4.5 2.7 2.7-1.9.4-2.7c3-2.1 4.3-5.2 3.8-8.9ZM10.3 7.2a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z"/><path d="M3.3 10.9c-1 .5-1.5 1.7-1.7 3.5 1.8-.2 3-.7 3.5-1.7Z"/></svg> 航程 ';
+    link.parentNode.id = 'nav-voyage';
+  }
+
   function initCyberLayer() {
     var body = document.body;
     if (!body) return;
 
+    addVoyage();
     markPage();
 
     var progress = document.createElement('div');
@@ -67,7 +77,7 @@
       banner.style.backgroundImage = 'url("data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==")';
     }
     window.AwayCyber = { mark: markPage };
-    var pages = document.createElement('script'); // 栏目换装（歌词集 → 深空电台）
+    var pages = document.createElement('script'); // 栏目换装（歌词集、电影票根、航程）
     pages.src = '/js/pages.js';
     pages.async = false;
     body.appendChild(pages);
