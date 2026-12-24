@@ -1,7 +1,7 @@
 /*
  * 星球电台：把 radio/index.html 里那串歌变成一台收音机。一次显示一首，底下一排小星球用来换歌，苹果 30 秒试听在页面里直接放。
  * 星球、飞船和轨道画在背景画布上（js/voyage.js 的 tune、lap）：换歌 = 飞过去，飞船绕一圈 = 试听放完。
- * 由 js/pages.js 加载，换页后再由它调用一次。日报那页不用脚本，这里只管“听今天这首”点过来以后接着放。
+ * 由 js/pages.js 加载，换页后再由它调用一次。日报在 js/daily.js，这里只管“听今天这首”点过来以后接着放。
  */
 (function () {
   'use strict';
@@ -20,7 +20,8 @@
       var d = li.querySelector('time').getAttribute('datetime').split('-'), b = el('button', '', '<i><img src="/img/radio/' + ids[k] + '-s.webp" alt="" width="50" height="50" loading="lazy" decoding="async"></i>' + +d[1] + '.' + +d[2]);
       b.type = 'button'; b.title = li.querySelector('h2').textContent + '，' + li.querySelector('.ra-a').textContent; b.setAttribute('aria-label', d.map(Number).join('.') + ' ' + b.title); b.onclick = function () { pick(k); }; rail.appendChild(b);
     });
-    var next = el('span', '', '<i></i>今天'); next.setAttribute('aria-hidden', 'true'); rail.appendChild(next);
+    var dates = items.map(function (li) { return li.querySelector('time').getAttribute('datetime'); }), now = window.AwayDaily.today(), tonight = now < box.dataset.first ? ids[ids.length - 1] : window.AwayDaily.song(ids.map(function (id, k) { return { id: id, date: dates[k] }; }), JSON.parse(box.dataset.days), box.dataset.first, now).id; // 和日报头版放同一首
+    if (dates.indexOf(now) < 0) { var next = el('span', '', '<i></i>今天'); next.setAttribute('aria-hidden', 'true'); rail.appendChild(next); }
     box.classList.add('ra-live'); box.appendChild(row);
     if (!V || !document.getElementById('voyage')) { still = el('img', 'ra-p'); still.alt = ''; box.appendChild(still); } // 画布用不了：放静态星球
     if (!sound) { sound = new Audio(); sound.preload = 'none'; }
@@ -34,10 +35,10 @@
     function frame() { raf = 0; if (sound.paused || on < 0) { return; } show(); raf = requestAnimationFrame(frame); }
     function state() { var p = !sound.paused && !sound.ended; bar.classList.toggle('ra-play', p); key.setAttribute('aria-label', (p ? '暂停 ' : '播放 ') + items[on].querySelector('h2').textContent); if (p && !raf) { raf = requestAnimationFrame(frame); } if (!p) { bar.classList.remove('ra-busy'); } }
     function failed() { // 试听地址偶尔会换：按曲目编号再问一次苹果，还是不行就只留链接
-      var a = items[on].querySelector('.ra-l a[href*="music.apple.com"]'), id = a && /[?&]i=(\d+)/.exec(a.href), at = on; if (!sound.getAttribute('src')) { return; }
+      var a = items[on].querySelector('.ra-l a[href*="music.apple.com"]'), id = a && /[?&]i=(\d+)/.exec(a.href), at = on, area = a && /apple\.com\/([a-z]{2})\//.exec(a.href); if (!sound.getAttribute('src')) { return; }
       var give = function () { if (at !== on) { return; } sound.removeAttribute('src'); bar.classList.remove('ra-busy', 'ra-play'); hint.textContent = '试听没有加载出来，可以听整首'; };
       if (retried || !id) { give(); return; } retried = true;
-      fetch('https://itunes.apple.com/lookup?country=us&id=' + id[1]).then(function (r) { return r.json(); }).then(function (j) { if (at !== on) { return; } if (!j.results[0].previewUrl) { throw new Error('no preview'); } items[on].dataset.preview = sound.src = j.results[0].previewUrl; play(); }).catch(give);
+      fetch('https://itunes.apple.com/lookup?country=' + (area ? area[1] : 'us') + '&id=' + id[1]).then(function (r) { return r.json(); }).then(function (j) { if (at !== on) { return; } if (!j.results[0].previewUrl) { throw new Error('no preview'); } items[on].dataset.preview = sound.src = j.results[0].previewUrl; play(); }).catch(give);
     }
     function play() {
       var url = items[on].dataset.preview; if (!url) { return; } if (sound.getAttribute('src') !== url) { sound.src = url; } if (sound.ended) { sound.currentTime = 0; }
@@ -60,7 +61,7 @@
     var evs = { play: state, playing: function () { bar.classList.remove('ra-busy'); state(); }, pause: state, waiting: function () { bar.classList.add('ra-busy'); }, ended: function () { show(); lap(1); state(); }, error: failed }, jump = function () { if (hash() >= 0) { pick(hash(), 'hash'); } };
     Object.keys(evs).forEach(function (n) { sound.addEventListener(n, evs[n]); }); window.addEventListener('hashchange', jump);
     alive.push(function () { on = -1; Object.keys(evs).forEach(function (n) { sound.removeEventListener(n, evs[n]); }); window.removeEventListener('hashchange', jump); sound.pause(); lap(0); });
-    pick(hash() >= 0 ? hash() : Math.max(0, ids.indexOf(box.dataset.today)), 'open');
+    pick(hash() >= 0 ? hash() : Math.max(0, ids.indexOf(tonight)), 'open');
   }
   window.AwayRadio = { run: run }; if (document.querySelector('.ra') && window.AwayPages) { window.AwayPages.run(); }
 }());

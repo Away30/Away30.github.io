@@ -1,26 +1,27 @@
 """生成“星球电台”和“深空日报”两页：python3 scripts/radio/build.py
 
-内容都在同目录的两个文件里，改完跑一遍这个脚本就行：
-  songs.json  每首歌一条：id、date、title、artist、lyrics（[[英文, 中文], …]）、note（感想）；preview（苹果 30 秒试听）、apple、netease 没有就不写。
-  daily.json  issues：每天一期，date、song（当天放哪首）、title、body、history（历史上的今天）、good / bad（黄历）；
-              tales：星球见闻，每篇 song、date、kind、title、body。每期登截至当天最新的三篇，电台里那颗星球下面也会放。
+加歌、加稿子以后跑一遍就行。平时不用跑：日报由网页按当天日期自己排（js/daily.js），这里只把资料放进页面，再排一份当天的静态版给没有脚本的人看。
+  songs.json    每首歌一条：id、date、title、artist、lyrics（[[英文, 中文], …]，只有中文就写 [[中文]]）、note（感想）；preview（苹果 30 秒试听）、apple、netease 没有就不写。
+  daily.json    first：创刊日。issues：指定某一天怎么排，{日期: {song, title, body, history, good, bad}}，平时不用写。
+                stories：agy 给某首歌写的头版稿，{歌的 id: [{from, title, body}]}；没有稿子的歌，头版就用歌词和博主的感想。
+                tales：星球见闻 [{song, from, kind, title, body}]，每天登一篇新的；almanac：黄历 [{from, good, bad}]。from 是从哪天起可以用，写加进来的那天。
+  history.json  历史上的今天，{月-日: {year, text}}，一年一轮；有照片再写 image、alt、credit。
   标题里的 | 是允许换行的地方，不会显示出来。
-写出 radio/index.html、daily/index.html（最新一期）、daily/<日期>/index.html（往期）。页面外壳取自 voyage/index.html。
-天数、航程、离下一颗星还有几天，和 js/voyage.js 用同一个算法：2022-01-19 出发，每秒 17 公里。
+页面外壳取自 voyage/index.html。需要 node。
 """
-import os, re, json, html
-from datetime import date
+import os, re, json, html, subprocess
+from datetime import date, datetime, timedelta, timezone
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, '../..'); read = lambda p: open(os.path.join(ROOT, p), encoding='utf8').read(); e = lambda s: html.escape(s, quote=True)
-SONGS, D = json.loads(read('scripts/radio/songs.json')), json.loads(read('scripts/radio/daily.json')); SHELL = read('voyage/index.html')
-BORN, DAY = date(2022, 1, 19), 86400 * 17 / 149597870.7; NEXT = [('月球', .0026), ('火星', .52), ('木星', 4.20), ('土星', 8.58), ('天王星', 18.2), ('海王星', 29.1), ('冥王星', 38.5)]
+SONGS, D = json.loads(read('scripts/radio/songs.json')), json.loads(read('scripts/radio/daily.json')); HISTORY = json.loads(read('scripts/radio/history.json')); SHELL = read('voyage/index.html')
+BORN, DAY = date(2022, 1, 19), 86400 * 17 / 149597870.7; TODAY = max(D['first'], datetime.now(timezone(timedelta(hours=8))).strftime('%Y-%m-%d'))
 on = lambda s: date(*map(int, s.split('-'))); days = lambda s: (on(s) - BORN).days; au = lambda s: (days(s) + .5) * DAY  # 按当天中午算
-dot = lambda s: s.replace('-', '.'); phrases = lambda s: ''.join(f'<i>{e(p)}</i>' for p in s.split('|')); plain = lambda s: s.replace('|', '')
+dot = lambda s: s.replace('-', '.'); plain = lambda s: s.replace('|', '')
 paras = lambda b: '\n'.join('<p>' + re.sub(r'^(\d\d:\d\d)', r'<b class="np-t">\1</b>', e(p)) + '</p>' for p in b); song = {s['id']: s for s in SONGS}
 
 def page(path, title, desc, board, cls):
     h = SHELL
     for a, b in ((r'<title>.*?</title>', f'<title>{title} - Away的博客</title>'), (r'(?<=og:title" content=")[^"]*', title), (r'(?<=og:url" content=")[^"]*', f'https://away30.github.io/{path}index.html'), (r'(?<=<meta name="description" content=")[^"]*', e(desc)), (r'(?<=og:description" content=")[^"]*', e(desc)),
-                 (r'<link rel="stylesheet" href="/css/pages.css">', '<link rel="stylesheet" href="/css/pages.css">\n<link rel="stylesheet" href="/css/radio.css">'), (r'<header style="[^"]*"', '<header style="height: 0;"'), (r'<div class="page-header hc-head fade-in-up">', '<div class="page-header sr-only">'), (r'id="subtitle" title="航程"', f'id="subtitle" title="{title}"'),
+                 (r'<link rel="stylesheet" href="/css/pages.css">', '<link rel="stylesheet" href="/css/pages.css">\n<link rel="stylesheet" href="/css/radio.css">\n<script>document.documentElement.classList.add("ra-wait")</script>'), (r'<header style="[^"]*"', '<header style="height: 0;"'), (r'<div class="page-header hc-head fade-in-up">', '<div class="page-header sr-only">'), (r'id="subtitle" title="航程"', f'id="subtitle" title="{title}"'),
                  (r'<div id="board" class="hc-board">.*?(?=\s*<a id="scroll-top-button")', f'<div id="board" class="{cls}">\n{board}\n        </div>\n      </div>\n')):
         h, n = re.subn(a, lambda m: b, h, count=1, flags=re.S); assert n == 1, a
     p = os.path.join(ROOT, path); os.makedirs(p, exist_ok=True); open(p + 'index.html', 'w', encoding='utf8').write(h); print(path, len(h) // 1024, 'KB')
@@ -39,48 +40,14 @@ def radio():
         t = tales.get(s['id'])
         if t: q.append(f'        <details class="ra-f"><summary><b>星球见闻</b>{e(plain(t["title"]))}</summary>\n{paras(t["body"])}\n        </details>')
         out.append('\n'.join(q) + '\n      </li>')
-    today = max(D['issues'], key=lambda i: i['date'])['song']
-    page('radio/', '星球电台', '一首歌一颗星球', f'    <section class="ra" data-today="{today}">\n      <ol class="ra-list">\n' + '\n'.join(out) + '\n      </ol>\n    </section>', 'ra-board')
+    days_ = e(json.dumps({k: v['song'] for k, v in D['issues'].items()}))
+    page('radio/', '星球电台', '一首歌一颗星球', f'    <section class="ra" data-first="{D['first']}" data-days="{days_}">\n      <ol class="ra-list">\n' + '\n'.join(out) + '\n      </ol>\n    </section>', 'ra-board')
 
 def daily():
-    issues = sorted(D['issues'], key=lambda i: i['date'])
-    for k, i in enumerate(issues):
-        n, a = days(i['date']), au(i['date']); lag = a * 499.004784 / 60; w = '一二三四五六日'[on(i['date']).weekday()]; y, m, d = map(int, i['date'].split('-')); nx = next(((x, int(v / DAY) - n) for x, v in NEXT if v > n * DAY), None); s = song[i['song']]; H = i.get('history')
-        three = sorted((t for t in D['tales'] if t['date'] <= i['date']), key=lambda t: t['date'], reverse=True)[:3]; url = lambda j: '/daily/' + ('' if j == len(issues) - 1 else issues[j]['date'] + '/')
-        side = []
-        if H: side.append(f'''<span class="np-k">{H['year']} 年的今天</span>
-        <img class="np-e" src="{H['image']}" alt="{e(H['alt'])}" width="900" height="900">
-        <p>{e(H['text'])}</p>
-        <p class="np-c">{e(H['credit'])}</p>''')
-        side.append(f'''<div class="np-y"><span class="np-k">航行黄历</span>
-          <p><b>宜</b><span>{e(i['good'])}</span></p>
-          <p><b class="np-j">忌</b><span>{e(i['bad'])}</span></p>''' + (f'\n          <p class="np-n"><strong>{nx[1]} 天</strong>后到{nx[0]}</p>' if nx else '') + '\n        </div>')
-        tales = '\n'.join(f'''        <article>
-          <div class="np-ph"><img src="/img/radio/{t['song']}.webp" alt="" width="900" height="900" loading="lazy"{' class="np-ring"' if RING(t['song']) else ''}></div>
-          <span class="np-k">{e(song[t['song']]['title'])} · {e(t['kind'])}</span>
-          <h3>{phrases(t['title'])}</h3>
-{paras(t['body'])}
-        </article>''' for t in three)
-        nav = ''.join(f'<a href="{url(j)}">{t}</a>' for j, t in ((k - 1, '上一期'), (k + 1, '下一期')) if 0 <= j < len(issues))
-        page(url(k)[1:], '深空日报', f'第 {n} 期：{plain(i["title"])}', f'''    <section class="np">
-      <div class="np-m">
-        <p>第 {n} 期<br>{y} 年 {m} 月 {d} 日 星期{w}</p>
-        <h1>深空日报</h1>
-        <p>发自 {a:.2f} AU 外<br>信号走了 {int(lag // 60)} 小时 {int(lag % 60)} 分</p>
-      </div>
-      <div class="np-g">
-        <div>
-          <div class="np-ph"><img src="/img/radio/{i['song']}.webp" alt="{e(s['title'])} 的星球" width="900" height="900"{' class="np-ring"' if RING(i['song']) else ''}><a class="np-listen" href="/radio/#{i['song']}"><svg width="14" height="15" viewBox="0 0 20 22" aria-hidden="true"><path d="M2 1.6v18.8a1 1 0 0 0 1.5.86l15.6-9.4a1 1 0 0 0 0-1.72L3.5.74A1 1 0 0 0 2 1.6z" fill="currentColor"/></svg>听今天这首</a></div>
-          <h2>{phrases(i['title'])}</h2>
-{paras(i['body'])}
-        </div>
-        <div>{(chr(10) + '        ').join(side)}</div>
-      </div>
-      <div class="np-s"><h4>星球见闻</h4><span>纯属虚构</span></div>
-      <div class="np-3">
-{tales}
-      </div>{f'{chr(10)}      <p class="np-more">{nav}</p>' if nav else ''}
-    </section>''', 'np-board')
+    keep = ('id', 'title', 'artist', 'date', 'lyrics', 'note'); songs = [{**{k: s[k] for k in keep}, 'ring': int(RING(s['id'])), 'play': int(bool(s.get('preview'))), 'stories': D['stories'].get(s['id'], [])} for s in sorted(SONGS, key=lambda s: s['date'])]
+    data = {'first': D['first'], 'songs': songs, 'issues': D['issues'], 'tales': D['tales'], 'almanac': D['almanac'], 'history': HISTORY}; text = json.dumps(data, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
+    paper = subprocess.run(['node', '--input-type=module', '-e', "import fs from 'node:fs'; (0, eval)(fs.readFileSync('js/daily.js', 'utf8')); process.stdout.write(globalThis.AwayDaily.html(JSON.parse(fs.readFileSync(0, 'utf8')), process.argv[1]));", TODAY], input=text, cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    page('daily/', '深空日报', '每天一首歌、一颗星球，和一点星球见闻', f'    <section class="np" data-day="{TODAY}">\n{paper}\n    </section>\n    <script type="application/json" class="np-data">{text}</script>', 'np-board')
 RECIPE = {c['id']: c for c in json.loads(read('scripts/radio/planets.json'))}; RING = lambda i: 'ring' in RECIPE.get(i, {})
 if __name__ == '__main__':
-    assert not [t['song'] for t in D['tales'] + D['issues'] if t['song'] not in song], '见闻或日报里写了歌单里没有的歌'; radio(); daily()
+    ids = [t['song'] for t in D['tales'] + list(D['issues'].values())] + list(D['stories']); assert not [i for i in ids if i not in song], '日报里写了歌单里没有的歌'; assert not [k for k in HISTORY if not re.fullmatch(r'\d\d-\d\d', k)]; radio(); daily()
