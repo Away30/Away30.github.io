@@ -301,13 +301,12 @@ agy 看完全站后提了一份建议，云端这边逐条对照了代码。这�
 
 2026-12-23：
 
-- **已提交（博主已点头，原生 `1344×756` 直接转 webp，未放大，质量 q=92）**：
+- **全部 5 张已提交（博主均已点头，原生 `1344×756` 直接转 webp，未放大，质量 q=92）**：
   - `img/film/earth.webp`：221.4 KB（《流浪地球2》）
   - `img/film/river.webp`：243.8 KB（《满江红》）
+  - `img/film/galaxy.webp`：206.3 KB（《银河护卫队3》，2026-12-24 按 10.3 第 3 条新画法生成并补交）
   - `img/film/spider.webp`：343.0 KB（《蜘蛛侠：纵横宇宙》）
   - `img/film/atom.webp`：188.3 KB（《奥本海默》）
-- **待补（未提交）**：
-  - `img/film/galaxy.webp`（《银河护卫队3》）：已撤回先前临时推上去的宣传海报，并按 10.3 第 3 条新画法（无角色，仅随身听、橙色海绵耳机、无字磁带、荒漠、紫红青蓝星云与远去飞船剪影）发起重画，但生图模型当前仍在额度冷却中（剩余约 4 小时 32 分钟，约 UTC 13:32 / 北京时间 21:32 恢复）。冷却结束后补生成并先发博主审核，点头后再提交。
 
 **各张使用的提示词**（均仅本地阅读允许的银幕照，未向生图接口上传任何参考图或票根照）：
 
@@ -317,7 +316,7 @@ agy 看完全站后提了一份建议，云端这边逐条对照了代码。这�
 2. **`river.webp`（满江红）**
    > Masterpiece cinematic movie poster composite illustration in lush painterly digital oil and gouache concept-art style, visible expressive brushwork with subtle Chinese ink-wash atmospheric strokes and fine subtle film grain, dark moody tones. Unified single composition with dramatic one-point perspective and rich depth, keeping key subjects comfortably within the central 90% with dark atmospheric margins on all edges. Palette of deep ink black, dark crimson, charcoal blue-gray, illuminated by warm glowing amber-gold lanterns. Setting: a towering, ultra-narrow ancient Song-dynasty courtyard corridor at pre-dawn, flanked by steep dark blue-brick high walls, curving dark tiled roofs, and warm glowing red-gold lanterns reflecting on wet stone flagstones. Foreground center: two large figures striding rapidly away down the narrow alley, seen purely from behind with no faces visible — one wearing dark weathered ancient Chinese iron-plate soldier armor with sword hilt and cloak, the other in flowing dark traditional Song-dynasty official robes and winged scholar-official cap. Background: at the far end of the corridor, a tall heavy wooden gateway stands slightly open with dramatic golden-crimson light spilling through mist; high atop both left and right dark roof ridges, dense rows of armored soldiers stand in ominous silhouette holding spears against a brooding bruised-indigo sky just before dawn. Bold readable hero shapes suitable even at small scale. Strictly no text, no Chinese calligraphy, no titles, no seals, no logos, no watermarks, no 3D plastic look, no actor faces.
 
-3. **`galaxy.webp`（银河护卫队3，新画法待冷却后重画）**
+3. **`galaxy.webp`（银河护卫队3）**
    > Masterpiece cinematic sci-fi movie poster illustration in lush painterly digital oil and gouache concept-art style, visible expressive brushwork and fine subtle film grain, dark moody deep-space atmosphere matching a collector poster set. Unified single composition with rich foreground-to-background depth, keeping key subjects comfortably within the central 90% with dark breathing margins on all four edges. Palette of deep cosmic magenta, rich violet-purple, and luminous cyan-teal nebula clouds in the night sky, contrasting with warm dusty terracotta-ochre alien desert ground and weathered dark metal foreground. NO characters, NO animals, NO people — purely objects and atmosphere evoking departure while the music still plays. Foreground center (large hero subject occupying over one-third of the frame): resting alone on dark worn industrial metal steps are an original custom-designed weathered retro portable cassette player (unbranded, fine metallic scratches and scuffs), a pair of classic vintage orange-foam on-ear headphones with thin metal headband, and a blank dark cassette tape with no labels or text; the thin black headphone cord drapes naturally down over the edge of the scarred metal step, catching warm sunset rim light. Midground: a vast silent warm ochre desert plain glowing with low golden-earth dusk light stretching toward distant rocky mesas. Background upper half: an immense dark starry cosmos filled with swirling magenta, violet, and cyan-teal nebula clouds, with the small dark silhouette of a sleek original sci-fi starship flying far away into the deep nebula leaving faint engine trails. Bold readable hero objects suitable even at small mobile width. Strictly no characters, no animals, no people, no text, no titles, no letters, no numbers, no brand names, no logos, no watermarks, no 3D CGI plastic look.
 
 4. **`spider.webp`（蜘蛛侠：纵横宇宙）**
