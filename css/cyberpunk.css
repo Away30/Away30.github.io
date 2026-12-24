@@ -1128,6 +1128,25 @@ html.voyage-flying:not([data-user-color-scheme='light']) #board {
   }
 }
 
+/* 首页标题横跨巨环：在文字背后垫一层边缘化开的压暗，环还看得见，小字也读得清。只有首页有航行小字，所以只影响首页 */
+.voyage-log::before {
+  position: absolute;
+  z-index: -1;
+  inset: -4.5rem -9rem -3rem -4rem;
+  content: "";
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent 20%, rgba(2, 5, 9, 0.74) 48%, rgba(2, 5, 9, 0.74) 74%, transparent);
+  -webkit-mask-image: linear-gradient(transparent, #000 34%, #000 66%, transparent);
+  mask-image: linear-gradient(transparent, #000 34%, #000 66%, transparent);
+}
+@media (max-width: 767px) {
+  .voyage-log::before {
+    inset: -2.4rem -9% -2rem;
+    background: rgba(2, 5, 9, 0.5);
+    -webkit-mask-image: linear-gradient(transparent, #000 26%, #000 82%, transparent);
+    mask-image: linear-gradient(transparent, #000 26%, #000 82%, transparent);
+  }
+}
 .voyage-log a {
   color: inherit;
 }
