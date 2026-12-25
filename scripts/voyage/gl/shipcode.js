@@ -1,0 +1,27 @@
+    // ---------------- 飞船
+    var boat = null, NOZ = [[-12.9, -22.3, 4], [-12.9, -22.3, -1.15], [12.9, -22.3, 4], [12.9, -22.3, -1.15], [0, -28.4, 4.4]], MID = [0, -.3, 1.3], LENS = 2 * 52 / 36;
+    function loadShip(lv) { // ship-m.bin：头四个数 = 顶点数、索引数；每个顶点 12 字节：位置（-1 到 1 乘 40）、类别、贴图坐标
+      if (boat) { return boat.wait; } boat = { ready: false }; var q = boat;
+      q.wait = Promise.all([grab(DIR + (lv ? 'ship-t.webp' : 'ship-t-s.webp')), get(DIR + 'ship-m.bin').then(function (r) { return r.arrayBuffer(); })]).then(function (v) {
+        if (dead) { return null; } return flat(v[0], false, true).then(function (t) {
+          q.tex = t; var head = new Uint32Array(v[1], 0, 2), nv = head[0]; q.ni = head[1]; q.prog = program(SHIP_FS, SHIP_VS); q.copy = program(COPY_FS); q.vao = gl.createVertexArray(); gl.bindVertexArray(q.vao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(v[1], 8, nv * 12), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.SHORT, true, 12, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.UNSIGNED_SHORT, true, 12, 8); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint8Array(v[1], 8 + nv * 12, q.ni * 2), gl.STATIC_DRAW); gl.bindVertexArray(vao);
+          q.sf = gl.createFramebuffer(); q.st = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, q.st); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, 1024, 1024); [['MIN_FILTER', 'LINEAR'], ['MAG_FILTER', 'LINEAR'], ['WRAP_S', 'CLAMP_TO_EDGE'], ['WRAP_T', 'CLAMP_TO_EDGE'], ['COMPARE_MODE', 'COMPARE_REF_TO_TEXTURE'], ['COMPARE_FUNC', 'LEQUAL']].forEach(function (k) { gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + k[0]], gl[k[1]]); }); gl.bindFramebuffer(gl.FRAMEBUFFER, q.sf); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, q.st, 0); gl.drawBuffers([gl.NONE]); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          var look = function () { if (dead) { return null; } if (!q.prog.done() || !q.copy.done()) { return new Promise(function (ok) { window.setTimeout(ok, 40); }).then(look); } if (q.prog.check() && q.copy.check()) { q.ready = true; } else { fall(); } return null; }; return rest().then(look);
+        });
+      }).catch(function (e) { q.fail = e; }); return q.wait;
+    }
+    /* w、h：画多大（像素）；o：{ az: 从哪个方位看（0 正后方，90 侧面船头向右）, el: 仰角, bank: 绕船身滚转, th: 推力, t }。返回 { cv, noz: 五个喷口在图里的位置（0–1）, aft: 喷口往后 20 米处 } */
+    function drawShip(w, h, o) {
+      var q = boat; if (dead || !q || !q.ready) { return null; } w = Math.ceil(w); h = Math.ceil(h); size(w, h); var rw = Math.ceil(w / 128) * 128, rh = Math.ceil(h / 128) * 128;
+      if (!q.ms || q.ms.n < rw || q.ms.m < rh) { scrap(q.ms); scrap(q.out); rw = Math.max(rw, q.ms ? q.ms.n : 0); rh = Math.max(rh, q.ms ? q.ms.m : 0); q.ms = target(rw, 4, rh, true); q.out = target(rw, 0, rh, true); }
+      var a = o.az * RAD, e = o.el * RAD, b = [Math.sin(a) * Math.cos(e), -Math.cos(a) * Math.cos(e), Math.sin(e)], E = sum(MID, 1, b, 122), f = times(b, -1), r = unit(cross(f, [0, 0, 1])), up = cross(r, f), at = function (x, y, z) { return unit(sum(sum(r, x, up, y), 1, b, z)); }, c = Math.cos(o.bank * RAD), s = Math.sin(o.bank * RAD), B = [c, 0, -s, 0, 1, 0, s, 0, c], L = at(.89, .44, -.13), sr = unit(cross(L, [0, 0, 1])), su = cross(sr, L);
+      var turn = function (p) { var d = sum(p, 1, MID, -1); return [MID[0] + B[0] * d[0] + B[6] * d[2], MID[1] + d[1], MID[2] + B[2] * d[0] + B[8] * d[2]]; }, spot = function (p) { var d = sum(turn(p), 1, E, -1), z = dot(d, f); return [.5 + dot(d, r) * LENS / z * .5, .5 - dot(d, up) * LENS * w / h / z * .5]; };
+      gl.useProgram(q.prog.p); var u = q.prog.u; gl.bindVertexArray(q.vao); gl.enable(gl.DEPTH_TEST); gl.uniformMatrix3fv(u.uB, false, B);
+      [['uE', E], ['uR', r], ['uU', up], ['uF', f], ['uO', MID], ['uSr', sr], ['uSu', su], ['uSf', times(L, -1)], ['uL0', L], ['uL1', at(-.93, -.05, .30)], ['uL2', at(-.2, .2, 1)]].forEach(function (k) { if (u[k[0]]) { gl.uniform3fv(u[k[0]], k[1]); } }); gl.uniform1f(u.uK, LENS); gl.uniform1f(u.uA, w / h); gl.uniform1f(u.uTh, o.th); gl.uniform1f(u.uT, o.t);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, q.tex); gl.uniform1i(u.tS, 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null); gl.uniform1i(u.tD, 1);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, q.sf); gl.viewport(0, 0, 1024, 1024); gl.clear(gl.DEPTH_BUFFER_BIT); gl.uniform1f(u.uFlat, 1); gl.drawElements(gl.TRIANGLES, q.ni, gl.UNSIGNED_SHORT, 0); // 先从太阳那边看一遍，记下影子
+      gl.bindTexture(gl.TEXTURE_2D, q.st); gl.bindFramebuffer(gl.FRAMEBUFFER, q.ms.f); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, w, h); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.uniform1f(u.uFlat, 0); gl.drawElements(gl.TRIANGLES, q.ni, gl.UNSIGNED_SHORT, 0); gl.disable(gl.DEPTH_TEST); gl.bindTexture(gl.TEXTURE_2D, null); gl.bindVertexArray(vao);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, q.ms.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, q.out.f); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.useProgram(q.copy.p); put2(q.copy, [['t', q.out.t]]); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.SCISSOR_TEST);
+      return { cv: cv, noz: NOZ.map(spot), aft: NOZ.map(function (p) { return spot([p[0], p[1] - 20, p[2]]); }) };
+    }
