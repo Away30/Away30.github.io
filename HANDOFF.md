@@ -1,6 +1,12 @@
 # 星际航行改版 · 交接文档
 
-分支：`claude/upbeat-cannon-wd2x53`（2026-12-24 起，包含 `claude/loving-goldberg-wwvm6s` 的全部内容，再加上实时星球）。**没有合并到 `main`，线上博客没有变化。** 合并要等博主确认。
+**2026-12-25 博主点头，已上线**（`main` 就是线上博客）。上线的是 `claude/adoring-gauss-psc5ak` 的全部内容：八颗星球、航程、电影票根、深空电台、星球电台、深空日报。`claude/upbeat-cannon-wd2x53` 上之后做的显卡实时星球还没并进来；留言板和标签、归档等栏目页的新设计也还没上，现在用的是原来的页面。
+
+以后再上线，每次都要博主同意：
+
+- 先把 `main` 合进自己的分支，解决冲突、跑完检查，再用 squash 并成一个提交推到 `main`，不要直接合并或快进。分支历史里有一张已经撤回的临时票面图（`5d34b5c` 里的 `galaxy.webp`，不是原创），不能带进 `main`。
+- 根目录的 `.nojekyll` 不要删：没有它，GitHub Pages 会去解析 `src/` 里的 `.astro` 文件，整站构建失败。
+- 要退回改版前的博客：在 `main` 上把文件恢复成 `26aa2e7` 的样子，再提交一次。
 
 目标：打开时仍认得出是原来的博客，但每次切换栏目都像一次星际旅行。
 
@@ -20,7 +26,7 @@ python3 -m http.server 8000
 npm i --no-save playwright && npx playwright install chromium && node scripts/voyage/check.mjs
 ```
 
-它会核对：原站 HTML 与 `main` 逐字节一致；38 个页面“飞过去”和“在原站直接打开”内容一致；前进、后退、连点、搜索和降级正常；八颗星球都是实时算的，停靠时一直在转。
+它会核对：原站 HTML 与改版前（`26aa2e7`）逐字节一致；38 个页面“飞过去”和“在原站直接打开”内容一致；前进、后退、连点、搜索和降级正常；八颗星球都是实时算的，停靠时一直在转。
 
 ## 2. 技术架构
 
@@ -32,9 +38,16 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 | `js/planet.js` | 新增。用显卡画星球、巨环和飞船（WebGL2），由 `voyage.js` 加载。**自动生成，不要直接改**，源码在 `scripts/voyage/gl/`，改完跑同目录的 `build.py` |
 | `js/globe.js` | 新增。显卡不能用时的后备：后台线程用 CPU 算星球，由 `voyage.js` 启动。**自动生成，不要直接改**，源码在 `scripts/voyage/live/`，改完跑同目录的 `build.sh` |
 | `css/cyberpunk.css` | 末尾追加一段“星际航行背景”。前面的原样式没动 |
-| `js/cyberpunk.js` | 加载 `voyage.js`；顶栏高亮拆成可重复调用的 `AwayCyber.mark()`；把顶栏的“友链”换成“航程”（第 8 节） |
+| `js/cyberpunk.js` | 加载 `voyage.js`；顶栏高亮拆成可重复调用的 `AwayCyber.mark()`；把顶栏的“友链”换成“电台”“日报”“航程”三格（第 8 节） |
 | `js/pages.js`、`css/pages.css` | 新增。栏目换装：歌词集（见第 11 节）、电影票根（见第 12 节）、航程（见第 13 节）。由 `cyberpunk.js` 加载，换页时 `voyage.js` 再调用 `AwayPages.run()` |
 | `voyage/index.html` | 新增栏目“航程”的页面，外壳照友链页，清单写在里面 |
+| `js/radio.js`、`css/radio.css` | 新增。星球电台的播放和换台、电台和日报两页的样式（见第 14 节）。由 `pages.js` 加载 |
+| `js/daily.js` | 新增。日报按读者当天的日期自己排版、翻往期（见第 14 节）。由 `pages.js` 加载，`build.py` 也用它排静态版 |
+| `js/sky.js` | 新增。日报的“今夜星空”：算月亮和行星的位置、升落时间，画星图。由 `pages.js` 加载 |
+| `.claude/skills/song/SKILL.md` | 新增。博主发一首歌时，Claude 照这份说明加进电台 |
+| `radio/index.html`、`daily/index.html` | 新增栏目“电台”“日报”。**自动生成，不要直接改**，改 `scripts/radio/` 里的数据再跑 `build.py` |
+| `img/radio/`、`img/daily/` | 新增。每首歌一颗星球的贴图、日报的历史照片 |
+| `scripts/radio/` | 新增。两页的数据、生成页面和星球的脚本，网页不加载 |
 | `img/voyage/` | 新增。星球静态图、实时星球的贴面（小、中、大三档）、低空循环录像、飞船模型和贴图、素材署名 |
 | `scripts/voyage/` | 新增。生成素材的 Blender 脚本和检查脚本，网页不加载 |
 
@@ -60,7 +73,7 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 
 - 着色器、镜头、光照、降落点：改 `shader.js`、`scenes.js`、`ship*.js`，再跑 `python3 scripts/voyage/gl/build.py`，得到 `js/planet.js`；
 - 大份贴面：`surface/bake.py <名> 2048 5` 烘（在 `scripts/voyage/live/` 旁边跑，`VOYAGE_SRC` 指向 `scripts/voyage`），`surface/pack.py <名> <输出目录>` 打包。几档贴面共用同一个高度范围，写在 `pack.py` 的 `FIX` 和 `scenes.js` 的 `h` 里，要一起改；
-- 木星、土星、海王星的云和地球的云：`gas/gas.c` 是流体推演，`jup.py`、`sat.py`、`nep.py`、`cloud.py` 给初始状态，`packgas.py` 打包；`packrelief.py`、`packearth.py` 生成后备路线用的对应版本；
+- 木星、土星、海王星的云和地球的云：`gas/gas.c` 是流体推演，`jup.py`、`sat.py`、`nep.py`、`cloud.py` 给初始状态，`packgas.py` 打包（推演按成品的两倍边长算，再四点合一，细线才不断成锯齿）；`calmhoop.py` 整理土星环的俯视贴图：内圈去掉碎石，低空放大时不糊；`packrelief.py`、`packearth.py` 生成后备路线用的对应版本；
 - 飞船：`ship/bakeship.py` 烘贴图，`ship/packship.py` 打包；
 - 静态图和低空循环录像：`still.mjs` 用网站自己的代码导出，`packlow.py` 压静态图，`loop.py` 把逐帧画面压成首尾相接的录像。
 
@@ -76,7 +89,8 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 - **背景**：点击的同时起飞，驶离 → 跃迁 → 到达，3.0–3.4 秒，全程只画在画布上。飞船走正文框让出来的右侧空处，位置由 `laneOf()` 按目标页标题区高度算。
 - **起飞那一下**：换页时后台先不解码贴面（`voyage.js` 的 `hush()`，最多等半秒），新文字排好版后再一张接一张解码；目标星球的大份贴面先填，途经星球的小份随时可以插队。在下面那台测试机上，起飞头 0.7 秒里最长的一帧平均从 103 毫秒降到 55 毫秒左右。
 - **换页细节**：`<nav>`、页脚和搜索框一直是同一个；标题、`meta`、地址随之更新，再照 `js/boot.js` 重新初始化目录、灯箱、锚点、复制按钮和懒加载；评论脚本重新执行，百度统计和不蒜子各补记一次。
-- **出错**：任何一步失败，退回普通的整页跳转。
+- **下载顺序**：网页文件优先。打开页面后先把顶栏各页取好（每页几 KB）；点击后正在取网页时，不开始新的星球图；星球图最多同时三张，这一程要用的先下，实时贴面（显卡和后台线程两条路都是，见 `quiet()`）等静态图到了再下。2026-12-25 刚上线时没排队，网速慢时连点几个栏目，十几张图把网页挤在后面，菜单和背景已经换了，文字还停在上一页十几秒。以后加图都走 `load()`，不要另开下载。
+- **出错**：任何一步失败，或者 8 秒还取不到网页，退回普通的整页跳转。
 
 **飞行逻辑**（`fly()`，博主要求：不能往星球里飞）。镜头陪在飞船旁边，星球按真实的三维位置投影：
 
@@ -89,6 +103,8 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 飞行途中又点了别的栏目：内容立刻换；背景在目标露面前直接改道，否则加速到站再飞下一程。按 Esc 可以加速到站。
 
 文章页不属于任何栏目：从哪颗星点进去就在哪颗星上“降落”，直接打开文章则落在月球。降落不是放大图片：同一个镜头真的从停靠处降到离地面几百公里，地平线停在画面四成高的地方，然后贴着地面一直往前飞；离开时再升起来。每颗星的降落点、朝向和高度写在 `scripts/voyage/gl/scenes.js` 的 `land` 里。没有显卡时放预先录好的低空循环录像（`<名>-l.webm`），录像取不到就用 `<名>-l.webp`。有显卡但每面 1024 以上的贴面还没下完时，也先放 `<名>-l.webp`，到了再换成实时画的，因为 512 的贴面贴近看是糊的。
+
+贴近地面时，贴面的一个像素要铺满两三个屏幕像素，只靠贴图一定糊，所以细节由着色器（`scripts/voyage/gl/shader.js`）现算：云的细丝拿云本身的明暗当坐标取噪声，纹路自然顺着云流；天王星的冰面有多边形裂纹和霜；月球、火星、地球的城区（`TOWN`）把起伏图按大小不一的方格取整，光线一格一格走（`lot`、`block`），楼才有直墙、平顶和棱线，海面和沙地不取整。镜头越远格子越大，再远就不切。
 
 ### 降级顺序
 
@@ -132,9 +148,12 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 - [x] 歌词集：深空电台（第 11 节）
 - [x] 电影票根：票根页面和 5 张票面图（第 12 节）
 - [x] 新栏目“航程”（第 13 节）
+- [x] 新栏目“电台”“日报”两页（第 14 节），博主已定稿；日报每天自己换，发一首歌就多一颗星球
 
 ### 未完成
 
+- [ ] 博主发歌能不能直接推 `main`（每首都要点头，还是发了就上）：等博主定
+- [ ] 国内网络下苹果试听能不能顺畅播放，要博主用手机试
 - [ ] 真机检查（iPhone、安卓、Windows 独显和核显），按结果调画质档
 - [ ] 真实网络下验证评论、百度统计、不蒜子。开发环境连不上这几个服务，只确认了脚本会被正常调用
 
@@ -158,6 +177,10 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 | 月球、火星、木星、木卫二、冥王星的明暗底图 | [NASA 3D Resources](https://github.com/nasa/NASA-3D-Resources)，NASA 素材一般不受版权保护，使用时遵守其使用指南；这里只用来做地形起伏和云带 |
 | 地球海陆分布 | [three-globe](https://github.com/vasturiano/three-globe) 示例图，MIT |
 | 电影票面图 `img/film/` | agy 用生图模型生成，提示词见 10.4。没有用剧照和官方标志，没有画演员的脸 |
+| 电台的 18 颗星球 `img/radio/` | `scripts/radio/planet.py` 程序生成，原创 |
+| 电台的 30 秒试听 | 苹果 iTunes 搜索接口给的试听地址，网页直接向苹果取，仓库里不存音频；按苹果的要求旁边放 Apple Music 链接 |
+| 日报的星表和星座连线 `scripts/radio/stars.json` | [d3-celestial](https://github.com/ofrohn/d3-celestial) 0.7.35，BSD-3-Clause，全文见 `scripts/radio/stars-LICENSE.txt` |
+| 日报的《地出》 | NASA AS08-14-2383，阿波罗 8 号 1968-12-24 拍摄，一般不受版权保护 |
 | 巨环造型 | 参考博主原有的 `img/bg/top.jpg` 重新建模，没有截取原图 |
 
 页面背景用到的素材只有上面这些。没有使用《流浪地球》的剧照、模型或标志。
@@ -166,7 +189,7 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 
 1. 博主看八颗星、电影票根和航程的录屏，提修改意见。
 2. 栏目改进：歌词集、电影票根已做，GRE 不改，其余在第 9 节，**博主确认前不动手**。
-3. 真机检查，再由博主决定是否合并。**合并时用 squash**：分支历史里有一张已经撤回的临时票面图（`5d34b5c` 里的 `galaxy.webp`，不是原创），不要带进 `main`。
+3. 真机检查，按结果调。
 
 以后要换一颗星或加一颗星：
 
@@ -180,7 +203,7 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 
 - 改背景和动画：只动 `js/voyage.js`、`js/globe.js`（由 `scripts/voyage/live/` 生成）、`img/voyage/`、`css/cyberpunk.css` 末尾那一段。
 - 不改文章和栏目页的 HTML。如果以后用 Hexo 重新生成，`css/cyberpunk.css` 和 `js/cyberpunk.js` 也要同步到 Hexo 源文件里，否则会被覆盖；`voyage/index.html` 放到 `source/voyage/index.html`，并在 `_config.yml` 的 `skip_render` 里加上 `voyage/index.html`。
-- **友链**：博主 2026-12-24 决定撤下，顶栏那一格由 `js/cyberpunk.js` 的 `addVoyage()` 换成“航程”。`links/index.html` 没删，旧地址 `/links/` 照样打得开；要恢复，去掉 `addVoyage()` 和 `css/cyberpunk.css` 里藏它的那条规则。
+- **友链**：博主 2026-12-24 决定撤下，顶栏那一格由 `js/cyberpunk.js` 的 `addVoyage()` 换成“电台”“日报”“航程”三格。`links/index.html` 没删，旧地址 `/links/` 照样打得开；要恢复，去掉 `addVoyage()` 和 `css/cyberpunk.css` 里藏它的那条规则。
 - 推送前跑一遍 `scripts/voyage/check.mjs`。
 - 本文件会随网站一起公开，不要写密钥、账号或个人信息。
 
@@ -386,3 +409,38 @@ talking 的样稿还没进仓库，等博主的头几条内容。
 - **清单怎么更新**：新文章、新电影会自动补进来（打开页面时读归档页和电影那篇）。**项目要手动加**，在 `voyage/index.html` 里照着写一行，日期用仓库创建那天。文章和电影最好也写进去，没有脚本时才看得到；没写的话 `check.mjs` 会提醒。
 - **降级**：没有脚本时是一张普通清单；没有画布时不开舷窗，尺子照常；系统设了“减少动态效果”时不飞，读到哪颗星就换成哪颗。
 - **检查**：`check.mjs` 里加了 18 项。
+
+## 14. 星球电台和深空日报（博主 2026-12-24 定稿，已改成自动更新，2026-12-25 上线）
+
+**电台 `/radio/`**：把歌词集抽出来，一首歌一颗星球。左边是星球和飞船，右边是歌词和当时的感想，底下一排小星球按日期排，点哪颗就飞去哪颗。橙色按钮在页面里直接放苹果的 30 秒试听，飞船绕星球一圈正好放完，歌词跟着往下走。原来那篇歌词集没动，照样打得开。
+
+**日报 `/daily/`**：深色整幅版面（博主 2026-12-25 从两版样稿里选的）。上半屏铺满当天那颗星球，左上是报头，右边是它的见闻；下面是今夜星空、历史上的今天、航行黄历、星球电台、下一站。没有脚本也能看。
+
+报上只登当天的事：博主以前写的感想只留在电台，不登日报；当天和前一天新写的才登。版面上的字要像报纸和仪表，能用数字和表格就不写句子，不要解说腔，也不写“纯属虚构”。
+
+### 怎么更新
+
+**日报不用管，每天自己换。** 网页按读者当天的日期排版（`js/daily.js`），不用每天跑任务、也不用每天提交：
+
+- 头版：讲当天放的那首歌的星球。博主当天或前一天发了新歌就放新歌，没有就从老歌里挑最久没放的，十几天轮一遍。那颗星球还没有见闻稿子时，头版放歌词，新歌再加上博主刚写的感想。
+- 历史上的今天：`scripts/radio/history.json`，按月和日一年一轮，目前 183 天有内容；没有的日子不放这一栏，后面三栏并成一列。
+- 星球见闻：一颗星球一篇小报道，登在头版。生物、生态、气候、地貌写到什么算什么，揉在一篇里，不分栏、不分条目（博主 2026-12-25 定的）。18 颗都有：agy 写的主文和图鉴条目，由 Claude 合成一篇。
+- 头版大图 `img/radio/<编号>-near.webp`：`scripts/radio/near.py` 用星球自己的公式从低处看过去算出来的，加歌时会自动生成。
+- 今夜星空：`js/sky.js` 按日期算，22:00 的星图加月亮和行星的升落时间。不问读者在哪儿，纬度按北纬 35 度，经度按读者的时区。位置和 ephem 对过，差在 0.2 度以内，升落差一两分钟；满月是不是一年里最近的一次，2026 到 2031 年都对得上。
+- 下一站：第二天的星球，按这一天已经有的歌排。第二天博主临时发了新歌，就会先放新歌。
+- 航行黄历：`almanac` 里 30 组，每天一组，一个月轮一遍。
+- 往期：页面底下“上一期 / 下一期”，地址是 `/daily/#2026-12-24`。往期只看“到那天为止”的内容，所以以后加歌、加稿子，往期都不会变。电台默认停的那首和当天头版是同一首。
+
+**加一首歌**：博主把歌名和感想发给任何一个打开了这个仓库的 Claude 会话就行，做法写在 `.claude/skills/song/SKILL.md`。手动做：`python3 scripts/radio/add.py`，不带参数会打印用法。
+
+**加稿子**：见闻、黄历都由 agy 写（博主不喜欢 Claude 写的版本），写进 `scripts/radio/daily.json`，`from` 写加进来的那天，再跑 `python3 scripts/radio/build.py`。没有稿子的星球，头版放歌词，不要临时编。字段说明在 `build.py` 开头。
+
+**历史条目要查证**：现有的都对过 NASA 任务页、发射记录或其他资料。加新的先查，查不到就不放。
+
+### 几处要知道的
+
+- 歌的星球和八颗行星用同一套实时画法（`js/globe.js`），`js/voyage.js` 只多两个入口：`AwayVoyage.tune(所有歌, 去哪首, 是否直接出现)`、`AwayVoyage.lap(放到几分之几)`。灯只在背光面亮的星球，配方里写 `night`。
+- 列表里的歌名编号写成 `data-id`，**不要改回 `id`**：地址带 `#歌名` 时，浏览器会在加载完以后按 `id` 把页面滚下去，星球和歌名就被顶出屏幕。
+- 试听地址偶尔会变：放不出来时按曲目编号再问苹果一次，还不行就提示去听整首。《WTF》苹果没有试听，只放链接。
+- 顶栏现在有十格文字：窗口窄于 1380 收起左边的“01 / ARCHIVE”，窄于 1200 收起图标。
+- `check.mjs` 里电台和日报有两组共 29 项，只跑这两组：`ONLY=planets,paper`。试听用一段静音代替，不去外网取。

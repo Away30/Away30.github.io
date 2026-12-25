@@ -1,0 +1,80 @@
+/* 星球电台、深空日报。页面由 scripts/radio/build.py 生成，播放和换台在 js/radio.js，左边那颗星球和飞船画在 js/voyage.js 的画布上 */
+html:has(.ra), html:has(.np) { background-image: none; }
+#board.ra-board, #board.np-board { position: relative; left: 50%; margin: 0; padding: 0; border: 0; border-radius: 0; background: none !important; box-shadow: none; transform: translateX(-50%); }
+#board.ra-board { width: min(1300px, 92vw); } #board.np-board { width: 100vw; margin-top: 66px !important; } main:has(.np) { padding: 0; overflow-x: clip; } /* 日报从顶栏底下铺满整个宽度；主题在竖屏时会把内容框往上提，要盖过它 */ html:has(.ra, .np) #scroll-top-button { display: none; } /* 两页都不长，按钮会压在字上 */
+.ra-board::before, .ra-board::after, .np-board::before, .np-board::after { display: none !important; }
+html[data-user-color-scheme='light'] main:has(.ra, .np) { padding-bottom: 0; background: none; }
+.ra, .np { --mono: "SFMono-Regular", "Cascadia Code", Menlo, "PingFang SC", "Noto Sans SC", monospace; }
+
+/* ---------------------------------------------------------------- 星球电台 */
+.ra { color: #e6f4f4; } .ra ol { margin: 0; padding: 0; list-style: none; } .ra p { margin: 0; }
+.ra-wait :is(.ra-list, .np) { visibility: hidden; animation: ra-show 0s 4s forwards; } @keyframes ra-show { to { visibility: visible; } } /* 等脚本把它变成电台；4 秒还没来就照样显示 */
+.ra .ra-d { color: #ff9f55; font: 600 .84rem/1.6 var(--mono); } .ra-d span { margin-left: .9rem; color: #a9bdc5; font-weight: 400; }
+.ra h2 { margin: .5rem 0 .1rem; color: #f4fcfa; font-size: 2.9rem; font-weight: 700; line-height: 1.15; letter-spacing: -.01em; text-wrap: balance; }
+.ra .ra-a { margin-bottom: 1.6rem; color: #a9bdc5; font-size: 1.02rem; }
+.ra-w b, .ra-w span { display: block; } .ra-w b { color: #77f5e2; font-size: 1.42rem; font-weight: 600; line-height: 1.4; } .ra-w span { margin-top: .2rem; color: #c3d5d9; font-size: 1.05rem; }
+.ra .ra-n { color: #cfdfe2; font-size: .98rem; line-height: 1.85; }
+.ra-l a { color: #77f5e2; border-bottom: 1px solid rgba(119, 245, 226, .4); } .ra-l a:hover, .ra-l a:focus-visible { color: #ff9f55; border-color: currentColor; text-decoration: none; }
+.ra-l { color: #a9bdc5; font-size: .92rem; } .ra-l a { margin-left: .8rem; }
+.ra-f { margin-top: 1.3rem; padding-top: 1rem; border-top: 1px solid rgba(145, 168, 178, .26); color: #cfdfe2; font-size: .94rem; line-height: 1.75; }
+.ra-f summary { display: flex; gap: .7rem; align-items: baseline; color: #cfdfe2; cursor: pointer; list-style: none; } .ra-f summary::-webkit-details-marker { display: none; } .ra-f summary b { flex: none; color: #ff9f55; font-weight: 600; }
+.ra-f summary::after { flex: none; width: .42em; height: .42em; margin-bottom: .18em; border: solid #77f5e2; border-width: 0 1.5px 1.5px 0; content: ""; transform: rotate(45deg); transition: transform .25s; } .ra-f[open] summary::after { margin-bottom: -.02em; transform: rotate(225deg); }
+.ra-f summary:hover { color: #77f5e2; } .ra-f p { margin-top: .7rem; } .ra-f .np-t { color: #ff9f55; font: 700 .9rem/1.6 var(--mono); }
+/* 没有脚本时：一首接一首往下排 */
+.ra:not(.ra-live) { width: min(640px, 100%); margin: 0 auto; padding: 96px 0 40px; } .ra:not(.ra-live) li { margin-bottom: 1.2rem; padding: 1.4rem 1.6rem; background: rgba(8, 15, 21, .86); } .ra:not(.ra-live) h2 { font-size: 1.9rem; } .ra:not(.ra-live) .ra-w p + p { margin-top: .6rem; } .ra:not(.ra-live) :is(.ra-w, .ra-l) { margin-bottom: 1rem; }
+/* 电台：左边留给星球，右边这首歌，底下一排是所有的歌 */
+.ra-live { display: grid; grid-template-rows: 1fr auto; min-height: 100vh; min-height: 100svh; padding: 88px 0 18px; }
+.ra-live .ra-list { align-self: center; width: min(580px, 46%); margin-left: auto; } .ra-live li { display: none; } .ra-live li.ra-on { display: block; animation: ra-in .5s both; }
+@keyframes ra-in { from { opacity: 0; transform: translateY(8px); } }
+.ra-live .ra-w { display: grid; } .ra-live .ra-w p { grid-area: 1 / 1; visibility: hidden; opacity: 0; transition: opacity .5s, visibility 0s .5s; } .ra-live .ra-w p.ra-on { visibility: visible; opacity: 1; transition-delay: 0s; }
+.ra-i { display: flex; gap: 2px; min-height: 24px; margin: .5rem 0 1.1rem -8px; } .ra-i button { width: 24px; height: 24px; padding: 0; border: 0; background: none; cursor: pointer; } .ra-i button::before { display: block; width: 8px; height: 2px; margin: auto; background: #6f8790; content: ""; transition: width .3s, background .3s; } .ra-i .ra-on::before { width: 20px; background: #77f5e2; } .ra-i button:hover::before { background: #ff9f55; }
+.ra-c { display: flex; align-items: center; gap: 1.1rem; margin-bottom: 1.6rem; } .ra-c .ra-l { margin-left: auto; white-space: nowrap; }
+.ra-c > button { display: grid; flex: none; place-items: center; width: 58px; height: 58px; padding: 0; border: 0; border-radius: 50%; color: #1a1208; background: #ff9f55; box-shadow: 0 0 0 7px rgba(255, 159, 85, .14); cursor: pointer; transition: box-shadow .2s, background .2s; } .ra-c > button:hover { background: #ffb377; box-shadow: 0 0 0 9px rgba(255, 159, 85, .2); }
+.ra-c > button svg:last-child, .ra-c.ra-play > button svg:first-child { display: none; } .ra-c.ra-play > button svg:last-child { display: block; } .ra-c.ra-busy > button { animation: ra-busy 1.1s infinite alternate; } @keyframes ra-busy { to { box-shadow: 0 0 0 13px rgba(255, 159, 85, .05); } }
+.ra-c b { display: block; font: 600 1rem/1.5 var(--mono); } .ra-c small { color: #a9bdc5; font-size: .86rem; } .ra-c.ra-mute > button, .ra-c.ra-mute b { display: none; }
+.ra :focus-visible, .np :focus-visible { outline: 2px solid #ff9f55; outline-offset: 3px; }
+.ra-p { position: absolute; top: 45.8vh; left: 23.8%; width: min(42vw, 66.7vh); transform: translate(-50%, -50%); } /* 画布用不了时的静态星球 */
+.ra-s { position: relative; margin-top: 20px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-mask: linear-gradient(90deg, transparent, #000 34px calc(100% - 34px), transparent); mask: linear-gradient(90deg, transparent, #000 34px calc(100% - 34px), transparent); } .ra-s::-webkit-scrollbar { display: none; }
+.ra-s > div { position: relative; display: flex; align-items: center; justify-content: space-between; width: max-content; min-width: 100%; padding: 0 18px; } .ra-s > div::before { position: absolute; top: 40px; right: 24px; left: 24px; height: 1px; background: rgba(119, 245, 226, .26); content: ""; }
+.ra-s button, .ra-s > div > span { position: relative; flex: none; width: 62px; padding: 0; border: 0; color: #93a9b2; background: none; font: 400 .74rem/1.4 var(--mono); text-align: center; } .ra-s button { cursor: pointer; } .ra-s button:focus-visible { outline-offset: -2px; }
+.ra-s i { display: grid; place-items: center; height: 80px; } .ra-s img { width: 50px; height: 50px; transition: transform .35s cubic-bezier(.3, 0, .2, 1); } .ra-s button:hover { color: #e6f4f4; } .ra-s button:hover img { transform: scale(1.16); }
+.ra-s button.ra-on { width: 92px; color: #ff9f55; font-weight: 700; } .ra-s button.ra-on img { transform: scale(1.56); }
+.ra-s > div > span i::after { display: grid; place-items: center; width: 36px; height: 36px; border: 1px dashed #ff9f55; border-radius: 50%; color: #ff9f55; background: #070c13; font-size: 1.1rem; font-style: normal; content: "+"; }
+@media (min-aspect-ratio: 1/1) and (max-height: 800px) { .ra h2 { font-size: 2.3rem; } .ra .ra-a { margin-bottom: 1rem; } .ra-i { margin-bottom: .7rem; } .ra-c { margin-bottom: 1.1rem; } .ra .ra-n { line-height: 1.7; } .ra-live { padding-top: 80px; } }
+@media (max-width: 1100px) and (min-aspect-ratio: 1/1) { .ra-c { flex-wrap: wrap; } .ra-c .ra-l { width: 100%; margin-left: 0; } }
+@media (max-aspect-ratio: 1/1) { /* 竖屏：星球在上，文字在下，那一排小星球可以左右滑 */
+  .ra-live { padding: 46vh 0 0; padding: 46svh 0 0; } .ra-live .ra-list { width: auto; margin: 0; } #board.ra-board { width: min(640px, 100vw - 40px); margin-top: 0 !important; } .ra-p { top: 27vh; left: 50%; width: min(80vw, 37vh); }
+  .ra-s { margin: 1.4rem -20px 0; } .ra-s > div { gap: 4px; }
+  .ra-live { position: relative; z-index: 0; } .ra-live::after { position: absolute; z-index: -1; top: calc(46vh - 40px); top: calc(46svh - 40px); right: -20px; bottom: 0; left: -20px; background: linear-gradient(transparent, rgba(4, 8, 13, .84) 64px); content: ""; pointer-events: none; } /* 往上滑时盖住星球，字才看得清 */
+}
+@media (max-aspect-ratio: 1/1) and (min-width: 681px) { .ra-live::after { right: -70px; left: -70px; -webkit-mask: linear-gradient(90deg, transparent, #000 70px calc(100% - 70px), transparent); mask: linear-gradient(90deg, transparent, #000 70px calc(100% - 70px), transparent); } }
+@media (max-width: 600px) {
+  .ra .ra-d { font-size: .8rem; } .ra-d span { margin-left: .6rem; } .ra h2 { font-size: 2.05rem; } .ra .ra-a { margin-bottom: 1rem; } .ra-w b { font-size: 1.2rem; } .ra-w span { font-size: 1rem; } .ra-c { flex-wrap: wrap; } .ra-c .ra-l { width: 100%; margin-left: 0; }
+}
+
+/* ---------------------------------------------------------------- 深空日报 */
+.np { --line: rgba(200, 220, 226, .18); --side: max(56px, calc(50vw - 640px)); padding: 0 var(--side) 44px; color: #c3ced1; background: #0b0c13; }
+.np p { margin: 0; color: #c3ced1; font-size: .98rem; line-height: 1.75; line-break: strict; text-align: justify; } .np :is(h1, h2, h3, strong, th) { color: #f2f5f3; font-weight: 800; } .np h2 { margin: 6px 0 20px; font-size: 2.9rem; line-height: 1.2; line-break: strict; text-wrap: balance; } .np :is(h2, .np-next p) i { display: inline-block; font-style: normal; } .np h3 { margin: 0 0 14px; font-size: 1.12rem; letter-spacing: .04em; }
+.np .np-k, .np .np-t { color: #ff9f55; font: 700 .86rem/1.5 var(--mono); } .np .np-t { font-size: .96rem; } .np .np-c { margin-top: 8px; color: #93a4a9; font-size: .8rem; text-align: left; }
+/* 头版：星球铺满，左上报头，右边正文 */
+.np-hero { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 470px; gap: 40px; min-height: 760px; margin: 0 calc(-1 * var(--side)); padding: 44px var(--side) 64px; } .np-hero > * { position: relative; } .np-hero::before { position: absolute; z-index: 1; inset: 0; background: linear-gradient(270deg, rgba(11, 12, 19, .92) 8%, rgba(11, 12, 19, .66) 34%, transparent 56%), linear-gradient(0deg, #0b0c13, transparent 16%); content: ""; } .np-hero > :is(header, article) { z-index: 2; }
+.np .np-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 100% 0; } .np h1 { margin: 0 0 10px; font-size: 5.4rem; line-height: 1; letter-spacing: .04em; } .np .np-hero header p { color: #b9c6c9; font: 500 .84rem/1.75 var(--mono); text-align: left; }
+.np-hero article { margin-top: 48px; } .np .np-hero article > p:not([class]) { font-size: 1.02rem; line-height: 1.88; } .np-hero article > p:not([class]) + p { margin-top: 12px; } .np .np-z { margin-bottom: 14px; color: #f2f5f3; font-size: 1.15rem; font-weight: 700; }
+/* 下面三栏：星空，历史和黄历，电台和下一站 */
+.np-low { display: grid; grid-template-columns: minmax(0, 2.15fr) minmax(0, 1fr) minmax(0, 1fr); padding-top: 26px; border-top: 1px solid var(--line); } .np-low > * + * { margin-left: 32px; padding-left: 32px; border-left: 1px solid var(--line); } .np-low:has(> div:only-of-type) { grid-template-columns: minmax(0, 2.15fr) minmax(0, 1.15fr); } .np-low section + section { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
+.np-sky { display: grid; grid-template-columns: minmax(0, 312px) minmax(0, 1fr); gap: 34px; align-items: center; } .np-sky table { width: 100%; margin: 0 0 14px; border-collapse: collapse; } .np-sky :is(th, td) { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: .95rem; text-align: left; } .np-sky td { color: #dbe4e4; font: 500 .98rem/1.6 var(--mono); } .np-sky thead th { padding-top: 0; color: #93a4a9; font-size: .8rem; font-weight: 500; } .np .np-sky .np-c { margin-top: 4px; }
+.sk { display: block; width: 100%; height: auto; } .sk text { fill: #ffb880; stroke: #0f141d; stroke-width: 7; paint-order: stroke; font: 700 31px/1 "PingFang SC", "Noto Sans SC", sans-serif; text-anchor: middle; } .sk .sk-d { fill: #8fa3a8; font-size: 25px; } .sk-b { fill: #0f141d; stroke: #5c747c; stroke-width: 2; } .sk-l { fill: none; stroke: #8fb5bd; stroke-width: 1.2; opacity: .34; } .sk-s { fill: none; stroke: #eaf2f2; stroke-linecap: round; } .sk-p circle { fill: #ff9f55; } .sk-m path { fill: #f6f1e2; } .sk-n { fill: #2a333b; }
+.np-past img { display: block; width: 100%; height: 150px; margin-bottom: 14px; object-fit: cover; object-position: 50% 74%; } .np-past b { display: block; margin-bottom: 4px; color: #f2f5f3; font: 800 2rem/1.15 var(--mono); }
+.np .np-luck p { display: flex; gap: 12px; align-items: center; text-align: left; text-wrap: balance; } .np-luck p + p { margin-top: 9px; } .np-luck b { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: #f3f4ef; background: #a83413; font-size: .95rem; line-height: 1; } .np-luck .np-j { background: #33424c; }
+.np-song a { display: flex; gap: 14px; align-items: center; color: inherit; } .np-song a:hover { text-decoration: none; } .np-song a:hover strong { color: #ffb377; } .np-song i { display: grid; flex: none; place-items: center; width: 48px; height: 48px; padding-left: 3px; border-radius: 50%; color: #1a1208; background: #ff9f55; } .np-song strong { display: block; font-size: 1.06rem; line-height: 1.35; } .np-song em { color: #a9b8bc; font-size: .88rem; font-style: normal; } .np-song p { margin-top: 12px; }
+.np-next { display: grid; grid-template-columns: 96px 1fr; gap: 0 14px; align-items: center; } .np-next h3 { grid-column: 1 / -1; } .np-next img { width: 96px; height: 96px; } .np .np-next p { color: #dbe4e4; font-weight: 700; line-height: 1.5; text-align: left; }
+.np .np-more { display: flex; gap: 24px; justify-content: flex-end; margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--line); } .np-more a { color: #ff9f55; font-weight: 700; } .np-more a:hover { color: #ffb377; }
+@media (max-width: 1180px) { /* 窄了就把正文放到星球下面 */
+  .np-hero { display: block; min-height: 0; padding-top: 34px; padding-bottom: 30px; } .np-hero::before { bottom: auto; height: 520px; background: linear-gradient(0deg, #0b0c13, transparent 22%); } .np .np-bg { bottom: auto; height: 520px; object-position: 30% 0; } .np-hero article { max-width: 720px; margin: 306px auto 0; }
+  .np-low, .np-low:has(> div:only-of-type) { grid-template-columns: 1fr 1fr; } .np-low > div:only-of-type { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(3, minmax(0, 1fr)); } .np-low > div:only-of-type section + section { margin: 0 0 0 26px; padding: 0 0 0 26px; border-top: 0; border-left: 1px solid var(--line); } .np-low > .np-night { grid-column: 1 / -1; margin-bottom: 26px; padding-bottom: 26px; border-bottom: 1px solid var(--line); } .np-low > .np-night + div { margin-left: 0; padding-left: 0; border-left: 0; }
+}
+@media (max-width: 700px) {
+  .np { --side: 20px; padding-bottom: 28px; } .np h1 { font-size: 3.3rem; } .np .np-hero header p { font-size: .76rem; } .np h2 { margin-bottom: 14px; font-size: 1.85rem; } .np-hero { padding-top: 26px; } .np-hero::before, .np .np-bg { height: 430px; } .np-hero article { margin-top: 236px; } .np .np-hero article > p:not([class]) { font-size: .98rem; line-height: 1.82; }
+  .np-low, .np-sky, .np-low:has(> div:only-of-type) { grid-template-columns: minmax(0, 1fr); } .np-low > div:only-of-type { display: block; } .np-low > div:only-of-type section + section { margin: 24px 0 0; padding: 20px 0 0; border-top: 1px solid var(--line); border-left: 0; } .np-low > div + div { margin: 24px 0 0; padding: 20px 0 0; border-top: 1px solid var(--line); border-left: 0; } .np-low > .np-night { margin-bottom: 22px; padding-bottom: 22px; } .np-sky { gap: 20px; } .sk { width: min(100%, 340px); margin: 0 auto; }
+}
+@media (prefers-reduced-motion: reduce) { .ra *, .ra-live li.ra-on { animation-duration: 0s !important; transition-duration: 0s !important; } }
