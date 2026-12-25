@@ -1066,6 +1066,18 @@ html:not([data-user-color-scheme='light']) #board {
   background: rgba(11, 20, 28, 0.92);
 }
 
+/* 头图背后一直是黑色星空，亮色模式下里面的字也用给深色底配的颜色 */
+html[data-user-color-scheme='light'] #banner {
+  --cyber-ink: #e6f4f4;
+  --cyber-muted: #91a8b2;
+  --cyber-cyan: #77f5e2;
+  --cyber-orange: #ff9f55;
+  --cyber-lime: #c6f36b;
+  --cyber-line: rgba(119, 245, 226, 0.24);
+  --text-color: var(--cyber-ink);
+  --sec-text-color: var(--cyber-muted);
+}
+
 html[data-user-color-scheme='light'] main {
   padding-bottom: 4rem;
   background: var(--cyber-bg);
