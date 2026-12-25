@@ -21,7 +21,7 @@ const old = mkdtempSync(join(tmpdir(), 'voyage-'));
 execFileSync('sh', ['-c', `git archive "$1" | tar x -C "$2"`, 'sh', BASE, old], { cwd: ROOT });
 const files = git('ls-tree', '-r', BASE, '--name-only').split('\n').filter(Boolean);
 const changed = files.filter((f) => !existsSync(join(ROOT, f)) || !readFileSync(join(ROOT, f)).equals(readFileSync(join(old, f))));
-ok('原站文件只改了样式和一个脚本', changed.every((f) => ['css/cyberpunk.css', 'js/cyberpunk.js'].includes(f)), changed.join(', '));
+ok('原站文件只改了样式、一个脚本，和“关于”的介绍、头像', changed.every((f) => ['css/cyberpunk.css', 'js/cyberpunk.js', 'about/index.html', 'img/avatar.png'].includes(f)), changed.join(', '));
 
 const TYPE = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', json: 'application/json', webp: 'image/webp', avif: 'image/avif', bin: 'application/octet-stream', jpg: 'image/jpeg', png: 'image/png', gif: 'image/gif', xml: 'application/xml', webm: 'video/webm', mp4: 'video/mp4' };
 const serve = (dir) => new Promise((done) => {
@@ -59,7 +59,7 @@ const compare = async () => { const diff = (await Promise.all([0, 1, 2].map(asyn
   for (const u of mine) {
     await a.p.goto(A.url + u, { waitUntil: 'load' }); await a.p.waitForTimeout(300); const x = await a.p.evaluate(snap);
     await b.p.evaluate((v) => window.AwayVoyage.go(v), u); await b.p.waitForFunction((v) => window.location.pathname === v && !window.AwayVoyage.state().busy, u, { timeout: 15000 }); await b.p.waitForTimeout(300); const y = await b.p.evaluate(snap);
-    Object.keys(x).forEach((n) => { if (x[n] !== y[n] && !(u === '/links/' && n === '顶栏高亮')) out.push(`${decodeURI(u)} ${n}`); }); // 友链已从顶栏撤下，那一页没有高亮
+    Object.keys(x).forEach((n) => { if (x[n] !== y[n] && !(u === '/links/' && n === '顶栏高亮') && !(u === '/about/' && /^(正文|元信息)$/.test(n))) out.push(`${decodeURI(u)} ${n}`); }); // 友链已从顶栏撤下，那一页没有高亮；“关于”的介绍 2026-12-25 换过
   }
   if (b.errors.length) out.push(...b.errors); await a.x.close(); await b.x.close(); return out;
 }))).flat();
@@ -274,6 +274,27 @@ const living = async () => {
   const v = await w.p.evaluate(() => { const c = document.querySelector('canvas'), d = c.getContext('2d').getImageData(c.width * .55, c.height * .1, c.width * .4, c.height * .5).data; let a = 0; for (let i = 0; i < d.length; i += 4) a += d[i] + d[i + 1] + d[i + 2]; return [window.AwayVoyage.state().here, window.AwayVoyage.state().live.length, a / d.length * 4 / 3]; });
   ok('没有后台线程时用静态图，照样能飞', v[0] === 'jupiter' && !v[1] && v[2] > 22 && !w.errors.length, JSON.stringify(v) + w.errors.join()); await w.x.close();
 };
+// ---- 标签、归档、分类、talking、关于：重新排过的五页（js/columns.js）
+const columns = async () => {
+  const xml = readFileSync(join(ROOT, 'local-search.xml'), 'utf8'), urls = [...xml.matchAll(/<url>(\/\d{4}\/[^<]+)<\/url>/g)].map((m) => m[1]), tagged = new Set([...xml.matchAll(/<tag>\s*(.*?)\s*<\/tag>/g)].map((m) => m[1])), says = JSON.parse(readFileSync(join(ROOT, 'data/talking.json'), 'utf8'));
+  const { p, x, errors } = await open(), ready = (k) => p.waitForSelector(`.co-${k}`, { timeout: 9000 }), to = async (h) => { await p.click(`#navbar .nav-link[href="${h}"]`); await p.waitForTimeout(150); await idle(p); }, foot = (t) => p.locator('.co-foot > *', { hasText: t }).first().click(), path = () => p.evaluate(() => decodeURIComponent(window.location.pathname)), head = () => p.locator('.co-h').innerText();
+  const seen = (s) => p.evaluate((q) => [...document.querySelectorAll(q)].filter((e) => { const r = e.getBoundingClientRect(); return e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && r.right > 0 && r.left < innerWidth && r.top > 60 && r.bottom < innerHeight; }).map((e) => (e.querySelector('span') || e).textContent), s);
+  await p.goto(B.url + '/tags/', { waitUntil: 'load' }); await ready('tags'); await p.evaluate(() => { window.stay = 1; window.AwayVoyage.pinned = true; }); await p.waitForTimeout(900);
+  const t = await seen('.co-tag'); ok(`标签：${tagged.size} 个都在图上，每个都是链接`, t.length === tagged.size && t.every((n) => tagged.has(n)) && await p.evaluate(() => [...document.querySelectorAll('.co-tag')].every((a) => /^\/tags\/.+\/$/.test(a.getAttribute('href')))), t.join());
+  await foot('python'); await p.waitForTimeout(1900); const list = await seen('.co-list a'); ok('标签：点一个，列出这个标签的文章，地址跟着变', await head() === 'python' && list.length === 2 && await path() === '/tags/python/', `${await head()} ${list} ${await path()}`);
+  await to('/archives/'); await ready('archive'); await p.waitForTimeout(1800); const y22 = urls.filter((u) => u.startsWith('/2022/')), a = await seen('.co-item'); ok('归档：2022 年在月球上，文章都列着', await head() === '2022' && a.length === y22.length && await p.evaluate(() => window.AwayVoyage.at()) === 'moon', `${await head()} ${a}`);
+  await foot('2023'); await p.waitForTimeout(400); await p.waitForFunction(() => window.AwayVoyage.at() === 'y2023', null, { timeout: 15000 }).catch(() => 0); await p.waitForTimeout(1200); ok('归档：换到 2023 年，飞到另一颗星球', await head() === '2023' && (await seen('.co-item')).length === urls.filter((u) => u.startsWith('/2023/')).length && await p.evaluate(() => window.AwayVoyage.at()) === 'y2023' && await path() === '/archives/2023/', `${await head()} ${await p.evaluate(() => window.AwayVoyage.at())} ${await path()}`);
+  await to('/categories/'); await ready('category'); await p.waitForTimeout(1500); const c = await seen('.co-item'); ok('分类：每篇文章都在轨道上', c.length === urls.length, c.join()); await foot('随笔'); await p.waitForTimeout(3200); const c1 = await seen('.co-item'); ok('分类：点一个，只剩这一类', await head() === '随笔' && c1.length === 3 && await path() === '/categories/随笔/', `${await head()} ${c1}`);
+  await to('/talking/'); await ready('talking'); const say = () => p.locator('.co-say').innerText().then((v) => v.replace(/\s/g, '')); ok('talking：先看到最近的一句', await say() === says.map((s) => s).sort((m, n) => (m.date < n.date ? 1 : -1))[0].text.replace(/\s/g, ''), await say()); await foot(says[0].date.replace(/-/g, '.')); await p.waitForTimeout(3600); ok('talking：换一句；原来的评论还在下面', await say() === says[0].text.replace(/\s/g, '') && await p.evaluate(() => { const e = document.querySelector('#comments'); return e && e.getBoundingClientRect().top >= innerHeight && getComputedStyle(e.closest('#board > *')).display !== 'none'; }), await say());
+  await to('/about/'); await ready('about'); const who = await p.locator('.co-who .co-ear').allInnerTexts(), src = await p.evaluate(() => document.querySelector('.page-content p').innerText.split('\n')); await p.waitForTimeout(2500); ok('关于：介绍和页面里写的一致，头像画出来了', who.length === 1 + src.length && src.every((s, i) => s.trim() === who[i + 1]) && await p.evaluate(() => { const e = document.querySelector('.co canvas'), k = e.width / innerWidth, d = e.getContext('2d').getImageData(100 * k, 100 * k, 320 * k, 300 * k).data; let n = 0; for (let i = 3; i < d.length; i += 4) n += d[i] > 120; return n > 2000; }), who.join('|'));
+  await to('/'); ok('离开后收干净、没有整页刷新、没有报错', await p.evaluate(() => window.stay === 1 && !document.querySelector('.co') && !/co-/.test(document.documentElement.className) && document.querySelector('header').offsetHeight > 300) && !errors.length, errors.join()); await x.close();
+  await Promise.all([['/tags/', 'tags'], ['/archives/', 'archive'], ['/categories/', 'category'], ['/talking/', 'talking'], ['/about/', 'about']].map(async ([u, k]) => { // 手机：不横向溢出，字都在屏幕宽度里
+    const m = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }); await m.p.goto(B.url + u, { waitUntil: 'load' }); await m.p.waitForSelector(`.co-${k}`); await m.p.waitForTimeout(3500);
+    const r = await m.p.evaluate(() => [document.documentElement.scrollWidth, [...document.querySelectorAll('.co-item, .co-name, .co-say span, .co-who p, .co-h, .co-list a')].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).filter((e) => { const q = e.getBoundingClientRect(); return q.left < 0 || q.right > 391; }).map((e) => e.textContent)]); ok(`手机上 ${u} 不溢出`, r[0] === 390 && !r[1].length && !m.errors.length, JSON.stringify(r) + m.errors.join()); await m.x.close();
+  }));
+  const q = await open({ reducedMotion: 'reduce' }); await q.p.goto(B.url + '/about/', { waitUntil: 'load' }); await q.p.waitForSelector('.co-about'); await q.p.waitForTimeout(1500); ok('减少动态效果时，“关于”的字不挤在一起', await q.p.evaluate(() => [...document.querySelectorAll('.co-who i')].every((e) => e.offsetWidth >= e.scrollWidth - 1) && document.querySelector('.co-who h1 i').offsetWidth > parseFloat(getComputedStyle(document.querySelector('.co-who h1')).fontSize) * .8)); await q.x.close();
+  await Promise.all([['站内搜索的索引取不到', '**/local-search.xml', '/tags/', '.tagcloud a'], ['样式取不到', '**/css/columns.css', '/categories/', '.category-list']].map(async ([n, r, u, s]) => { const f = await open(); await f.x.route(r, (q) => q.abort()); await f.p.goto(B.url + u, { waitUntil: 'load' }); await f.p.waitForTimeout(1500); ok(`${n}时保持原页面`, await f.p.evaluate((q) => !document.querySelector('.co') && document.querySelector(q).checkVisibility({ visibilityProperty: true }), s) && await f.p.evaluate(() => getComputedStyle(document.querySelector('#board')).visibility) === 'visible'); await f.x.close(); }));
+};
 // ---- 没有显卡加速时，文章页背景用事先录好的低空循环录像
 const lowland = async () => {
   const { p, x } = await open(); await p.goto(B.url + '/2022/01/21/hello-world/', { waitUntil: 'load' }); await p.waitForTimeout(4000); const m = await moved(p), s = await p.evaluate(() => window.AwayVoyage.state());
@@ -290,13 +311,14 @@ const graphics = async () => {
   for (const [id, path] of [['earth', '/'], ['moon', '/archives/'], ['mars', '/categories/'], ['jupiter', '/tags/'], ['saturn', '/board/'], ['uranus', '/talking/'], ['neptune', '/about/'], ['pluto', '/links/']]) { // 直接切过去，不等一整趟飞行
     await p.goto(B.url + path, { waitUntil: 'load' }); await p.waitForFunction((n) => window.AwayVoyage && window.AwayVoyage.state().live.includes(n), id, { timeout: 30000 }).catch(() => miss.push(`${id} 没画出来`)); const s = await state(); if (s.gpu !== 2 || s.error) miss.push(`${id} ${JSON.stringify(s)}`);
   }
+  await p.goto(B.url + '/archives/2023/', { waitUntil: 'load' }); await p.waitForFunction(() => window.AwayVoyage && window.AwayVoyage.state().live.some((k) => /^y2023/.test(k)), null, { timeout: 20000 }).catch(() => miss.push('归档 2023 年的星球没画出来')); // 年份星球没有显卡贴面，走后台线程
   ok('显卡路线：八颗星球都画得出来，文件齐全', !miss.length && !lost.length && !errors.length, [...miss, ...lost, ...errors].join('、'));
   await p.goto(B.url + '/2022/01/21/hello-world/', { waitUntil: 'load' }); await p.waitForFunction(() => window.AwayVoyage && window.AwayVoyage.state().live.includes('moon'), null, { timeout: 30000 }).catch(() => {}); await p.waitForTimeout(1500); const m = await moved(p), s = await state();
   ok('显卡路线：打开文章时停在低空，地面一直在动', s.land === 1 && m[0] > 1.5 && m[1] > 5, JSON.stringify([m, s]));
   await p.evaluate(() => window.__gl.getExtension('WEBGL_lose_context').loseContext()); await p.waitForTimeout(1500); await p.evaluate(() => window.AwayVoyage.go('/tags/')); await p.waitForFunction(() => { const v = window.AwayVoyage.state(); return !v.busy && v.here === 'jupiter' && v.live.some((k) => /^jupiter(-s)?$/.test(k)); }, null, { timeout: 30000 }).catch(() => {}); const e = await state();
   ok('显卡中途被收走时换回后台线程接着画', e.gpu === -1 && e.live.some((k) => /^jupiter(-s)?$/.test(k)) && !errors.length, JSON.stringify(e) + errors.join()); await soft.close();
 };
-const only = process.env.ONLY && process.env.ONLY.split(','), jobs = { compare, degrade, radio, tickets, journey, journeyElse, planets }, heavy = { navigate, slow, paper, living, lowland, graphics };
+const only = process.env.ONLY && process.env.ONLY.split(','), jobs = { compare, degrade, radio, tickets, journey, journeyElse, planets }, heavy = { navigate, slow, columns, paper, living, lowland, graphics };
 const queue = Object.keys(jobs).filter((k) => !only || only.includes(k)); await Promise.all([0, 1, 2, 3].map(async () => { while (queue.length) await jobs[queue.shift()](); })); // 同时最多四组，再多就互相拖慢、误报超时
 for (const k of Object.keys(heavy)) if (!only || only.includes(k)) await heavy[k](); // 实时渲染吃 CPU；navigate 和 slow 要量时间；paper 要连算三年多的报纸，会把这个脚本占住二十多秒，别的组等不到回应就会误报超时。都放在最后一项一项跑
 await browser.close(); A.s.close(); B.s.close(); rmSync(old, { recursive: true, force: true });
