@@ -33,7 +33,7 @@ static u32 lightAt(int m, f32 a, f32 v) { /* 光照图双线性，a 为圈数，
   for (int c = 0; c < 24; c += 8) { f32 k = ((p[i] >> c & 255) * (1 - fx) + (p[i2] >> c & 255) * fx) * (1 - fy) + ((q[i] >> c & 255) * (1 - fx) + (q[i2] >> c & 255) * fx) * fy; o |= (u32)(k + .5f) << c; } return o;
 }
 static inline void rec(Rec *r, int m, f32 x, f32 y, f32 v, f32 fade) { f32 a = atan01(y, x), w = clampf((v - RP.v0[m]) / (RP.v1[m] - RP.v0[m]), 0, .9999f); r->a = (unsigned short)(a * FULL); r->v = (unsigned short)(w * 65535); r->light = lightAt(m, a, w) | (u32)(fade * 255) << 24; r->kind = m; r->n = 0; }
-#define TOWER 1.1f
+#define TOWER .02f /* 外壁按平的画。原来让塔楼凸出来，斜着看会拉成一缕一缕的碎片；真的塔楼只在显卡那一套（js/planet.js）里有 */
 /* 位置表：第 i 个像素从 idx[i] 开始，有几条由 n 决定；idx=0 表示空 */
 EXPORT(rgeo) int rgeo(u32 *idx, Rec *R0, int S, int cap) {
   int k = 1; const f32 *o = RP.o;

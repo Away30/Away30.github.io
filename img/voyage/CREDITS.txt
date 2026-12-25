@@ -1,10 +1,17 @@
-ship.webp、ship-s.webp
+ship.webp、ship-s.webp、ship-m.bin、ship-t.webp、ship-t-s.webp
 
 飞船模型来自开源太空游戏 Pioneer（https://github.com/pioneerspacesim/pioneer）的 Malabar 货船，
 作者为 Pioneer 开发者（名单见该仓库 AUTHORS.txt），授权 CC BY-SA 3.0。
-改动：重新上漆、打光、加发动机内芯，去掉起落架和贴花，渲染成 60 个朝向的图片。
-这两张图片同样按 CC BY-SA 3.0 授权：https://creativecommons.org/licenses/by-sa/3.0/
+改动：重新上漆、打光、加发动机内芯，去掉起落架和贴花，渲染成 60 个朝向的图片（ship.webp、ship-s.webp），
+并把模型和烘好光影的贴图转成网页用的格式（ship-m.bin、ship-t.webp、ship-t-s.webp）。
+这几个文件同样按 CC BY-SA 3.0 授权：https://creativecommons.org/licenses/by-sa/3.0/
 
 Ship model: "Malabar" by the Pioneer Space Sim developers, CC BY-SA 3.0.
-Changes: repainted, relit, engine cores added, landing gear and decals removed, rendered to 60 headings.
-These two images are licensed under CC BY-SA 3.0.
+Changes: repainted, relit, engine cores added, landing gear and decals removed, rendered to 60 headings (ship.webp, ship-s.webp),
+and converted to a compact mesh with baked textures (ship-m.bin, ship-t.webp, ship-t-s.webp).
+These files are licensed under CC BY-SA 3.0.
+
+jupiter-1.webp、jupiter-1-s.webp、jupiter-2.avif
+
+木星云带的明暗参考 NASA 公开影像（PIA07782，NASA/JPL/Space Science Institute），再用流体推演重新生成细节。
+Jupiter cloud bands derived from public NASA imagery (PIA07782, NASA/JPL/Space Science Institute), re-synthesised with a flow simulation.
