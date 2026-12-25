@@ -63,17 +63,17 @@
     if (ring.key !== key) { new Float32Array(ex.memory.buffer, ex.raddr(), m.par.length).set(m.par); ex.rgeo(ring.idx, ring.rec, n, ring.cap); ring.key = key; }
     var t1 = performance.now(); ex.rdraw(ring.idx, ring.rec, draw.out, n, Math.round(m.spin / 360 * 49152) % 49152 + 49152); var h = n >> 3;
     if (m.halo) { if (!ring.h) { ring.h = alloc(256 * 256 * 4); ring.tmp = alloc(256 * 256 * 12); } ex.halo(draw.out, n, ring.h, ring.tmp, h); ex.blend(draw.out, n, ring.h, h); }
-    var b = paint(n); postMessage({ id: m.id, tag: m.tag, bmp: b, ms: performance.now() - t0, geo: t1 - t0 }, [b]);
+    var b = paint(n, 0, n); postMessage({ id: m.id, tag: m.tag, bmp: b, ms: performance.now() - t0, geo: t1 - t0 }, [b]);
   }
   function outBuf() { if (!draw.out) { draw.out = alloc(2048 * 2048 * 4); } }
-  function paint(n) { if (!oc || oc.width !== n) { oc = sheet(n, n); ox = oc.getContext('2d'); } ox.putImageData(new ImageData(new Uint8ClampedArray(ex.memory.buffer, draw.out, n * n * 4), n, n), 0, 0); return oc.transferToImageBitmap(); }
+  function paint(n, y0, y1) { var h = y1 - y0; if (!oc || oc.width !== n || oc.height !== h) { oc = sheet(n, h); ox = oc.getContext('2d'); } ox.putImageData(new ImageData(new Uint8ClampedArray(ex.memory.buffer, draw.out + y0 * n * 4, n * h * 4), n, h), 0, 0); return oc.transferToImageBitmap(); }
   function drop(id) { var s = slots[id]; if (!s) { return; } s.dead = true; if (s.ready && s.t) { free.push([s.t, s.bytes]); } delete slots[id]; } // 还在填的那份由 pour 收尾时归还
   function draw(m) {
     var s = slots[m.id]; if (!s || !s.ready) { postMessage({ id: m.id, tag: m.tag, bmp: null }); return; }
     if (s.ring) { drawRing(m); return; }
     var t0 = performance.now(), n = Math.min(m.size, 2048); outBuf();
     new Float32Array(ex.memory.buffer, ex.addr(0), 64).set(m.par); if (s.ra && draw.ra !== m.id) { var B = new Float32Array(ex.memory.buffer, ex.addr(4), 1025), T = s.ra; for (var i = 0; i < 1025; i += 1) { var q = i / 1024 * (T.length - 3), k = Math.min(T.length - 4, Math.floor(q)); B[i] = T[2 + k] + (T[3 + k] - T[2 + k]) * (q - k); } draw.ra = m.id; }
-    if (s.cyan !== !!luts.now) { luts(s.cyan); luts.now = s.cyan; } ex.globe(s.t, draw.out, n, 0, n); var b = paint(n); postMessage({ id: m.id, tag: m.tag, bmp: b, ms: performance.now() - t0 }, [b]);
+    if (s.cyan !== !!luts.now) { luts(s.cyan); luts.now = s.cyan; } var y0 = m.y0 || 0, y1 = m.y1 || n; ex.globe(s.t, draw.out, n, y0, y1); var b = paint(n, y0, y1); postMessage({ id: m.id, tag: m.tag, y: y0, bmp: b, ms: performance.now() - t0 }, [b]); // 几个线程各画一段，网页那边拼起来
   }
   var boot = WebAssembly.instantiate(Uint8Array.from(atob('@@WASM@@'), function (c) { return c.charCodeAt(0); })).then(function (r) { ex = r.instance.exports; brk = ex.memory.buffer.byteLength; luts(); });
   onmessage = function (e) {
