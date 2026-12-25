@@ -83,7 +83,7 @@ s=s[:i]+"""    function ready(id) { // 贴面到了、着色器也编好了
 
 """+s[j:]
 r("function loadRing(cfg) { // cfg：{ c: 环面贴图, b: 方块, most: 每段最多画多少块 }","function loadRing(lv) {")
-r("Promise.all([grab(cfg.c), window.fetch(cfg.b).then(function (r) { if (!r.ok) { throw new Error(cfg.b); }","Promise.all([grab(DIR + 'ring-2.webp'), window.fetch(DIR + 'ring-b.bin').then(function (r) { if (!r.ok) { throw new Error('ring-b.bin'); }")
+r("Promise.all([grab(cfg.c), window.fetch(cfg.b).then(function (r) { if (!r.ok) { throw new Error(cfg.b); }","Promise.all([grab(DIR + 'ring-2.webp'), get(DIR + 'ring-b.bin').then(function (r) {")
 r("q.n = Math.min(Math.floor(v[1].byteLength / 10), cfg.most || 9e9);","q.n = Math.floor(v[1].byteLength / 10); q.most = [1800, 3600, 6400][lv];")
 r("return rest().then(function () { if (q.prog.check() && q.blur.check() && q.mix.check()) { q.ready = true; } else { dead = true; if (api.onlost) { api.onlost(); } } });","var look = function () { if (dead || hoop !== q) { return null; } if (![q.prog, q.blur, q.mix].every(function (p) { return p.done(); })) { return new Promise(function (ok) { window.setTimeout(ok, 40); }).then(look); } if (q.prog.check() && q.blur.check() && q.mix.check()) { q.ready = true; } else { fall(); } return null; }; return rest().then(look);")
 r("function drawRing(n, cam) {","function ring(n, o) { // n：边长（像素）；o：{ C: 镜头三根轴怎么转 turn(v), spin, t }")
@@ -104,7 +104,7 @@ r("if (dead || !api) {","if (dead || !api) {",0) if False else None
 sk=t[t.index("var J0=null;var SKY={")+len("var J0=null;var SKY={"):t.index("function params(id,o)")]; sk=sk[:sk.index("\n};")]
 J=json.load(open(ROOT+'img/voyage/globe.json')); num=lambda v:json.dumps(v,separators=(',',':')).replace('0.','.')
 sk=re.sub(r"ringN:\[Math[^\]]*\]","ringN: unit([Math.cos(.16) * Math.cos(-1.02), Math.cos(.16) * Math.sin(-1.02), Math.sin(.16)])",sk)
-D={'earth':"['SEA', 'CLOUDS']",'moon':"['WAVE', 'PITS']",'uranus':"['CYAN', 'PULSE']",'pluto':"['PITS']"}
+D={'mars':"['SAND']",'earth':"['SEA', 'CLOUDS']",'moon':"['WAVE', 'PITS']",'uranus':"['CYAN', 'PULSE']",'pluto':"['PITS']"}
 for k,v in D.items(): sk=re.sub(r"(\n %s:\{)"%k,r"\1defs:%s,"%v,sk)
 for k in('mars','saturn'):
     ra=J[k]['ra']; sk=re.sub(r"(\n %s:\{)"%k,lambda m:m.group(1)+"ring:%s,ra:%s,"%(num([ra[0],ra[1],0,0]),num(ra[2:])),sk)

@@ -8,7 +8,7 @@ D=np.pi/180; lonG=(505/1400-.10)*360-180; vx=[]; R=rngs(5)
 for hemi in(1,-1): # 两极的旋涡群
     for k in range(9): a=k*40+R.uniform(-9,9); la=hemi*R.uniform(70,83); vx.append([np.cos(la*D)*np.cos(a*D),np.cos(la*D)*np.sin(a*D),np.sin(la*D),R.uniform(.05,.10),hemi*R.uniform(.010,.018)])
     vx.append([.02,.02,hemi,.13,hemi*.016])
-out,fl=run(q,N,A,dict(steps=150,short=15,turb=.00042,turbf=7,aniso=1.5,of=9,ok=2.2,oo=7,jet=jet,vortex=vx),ext,threads=2); np.save(q+'.flow.npy',fl.astype('f2')); print(np.abs(fl).max())
-pol=np.clip((np.abs(U[::8,::8,2])-.86)/.08,0,1); c=np.clip(out[...,:3],0,1)*(1+.80*out[...,3:4]+.28*out[...,4:5]); np.save(q+'.rgb.npy',np.clip(c,0,1).astype('f2'))
+out,fl=run(q,N,A,dict(steps=150,short=15,turb=.00042,turbf=7,aniso=1.5,of=9,ok=2.2,oo=7,jet=jet,vortex=vx),ext,threads=4); np.save(q+'.flow.npy',fl.astype('f2')); print(np.abs(fl).max())
+finish(q,out,0.8,0.28)
 
 print('ok')
