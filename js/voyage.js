@@ -223,7 +223,7 @@
     var w = root.clientWidth || window.innerWidth, h = Math.max(window.innerHeight, small ? canvas.clientHeight : 0), d = scaleFor();
     if (w === W && h === H && d === D && veil) { return; } if (w !== W || h !== H) { craft = null; } // 窗口变了，飞船直接到新位置
     if (w !== W || h !== H) { backs = {}; brewing = []; } // 只是降画质时星空照旧用，不重算
-    W = w; H = h; D = d; canvas.width = Math.round(W * D); canvas.height = Math.round(H * D); makeVeil(); textEdge();
+    W = w; H = h; D = d; makeVeil(); textEdge();
   }
   // 星球在画面里的位置和大小；CSS 静态图用的是同一套公式（css/cyberpunk.css 里的 --star-*），改要一起改
   function place(id) {
@@ -882,6 +882,7 @@
     if (c) { ship(c.f + 1.8 * calm * w * wob(clock * .23 + 2), c.x + 1.1 * k * wob(clock * 17), c.y + 1.3 * k * wob(clock * 19 + 3), c.s, c.th, 1 - land, c.r, clamp(-.13 * c.vf, -26, 26) + 2.4 * w * wob(clock * .31 + 6)); }
   }
   function draw() {
+    var cw = Math.round(W * D), ch = Math.round(H * D); if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; } // 改大小会清空画布，所以等到要画的这一刻才改，不会露出一帧黑的
     g.setTransform(D, 0, 0, D, 0, 0);
     if (trip) { fly(trip); } else if (ride) { cruise(); } else { idle(); }
     g.drawImage(veil, 0, 0, W, H); if (land > .01 && !ride) { murk(dive()); }
@@ -1062,7 +1063,7 @@
     eachNode(Array.prototype.slice.call(next.childNodes), function (n) { main.insertBefore(document.importNode(n, true), modal); });
     jump(0);
 
-    if (window.AwayCyber) { window.AwayCyber.mark(); }
+    if (window.AwayCyber) { window.AwayCyber.mark(); } lamp();
     if (window.AwayPages) { window.AwayPages.run(); }
     voyageLog(); watchHead();
     eachNode(main.querySelectorAll('script'), function (s) { // innerHTML 里的脚本不会自己跑（评论区靠它加载）
@@ -1074,6 +1075,10 @@
     if (window._hmt) { window._hmt.push(['_trackPageview', window.location.pathname]); }
     var pv = document.querySelector('script[src*="busuanzi"]');
     if (pv) { var n = document.createElement('script'); n.defer = true; n.src = pv.src; pv.parentNode.replaceChild(n, pv); }
+  }
+  function lamp() { // 告诉样式现在在哪颗星：正文框上沿那道弧光跟着换颜色（css/cyberpunk.css 的 --pr）。文章页算降落的那颗
+    var i = starIndex(window.location.pathname); if (i < 0) { i = isRoute(window.location.pathname) ? 0 : want ? want.to : trip ? SKY.indexOf(trip.to) : here; }
+    root.setAttribute('data-star', SKY[i].id);
   }
   function boot() { // 照 js/boot.js 再走一遍，但只初始化换掉的部分
     var F = window.Fluid; if (!F || !F.events || !window.jQuery) { return; }
@@ -1096,7 +1101,8 @@
   function morph(old) { // 正文框不消失，从旧的高矮位置平滑变成新的
     var b = document.getElementById('board'), now = frameNow(); if (!old || !now || !b.animate) { return; }
     var dy = old.top - now.top, h0 = old.bottom - old.top, h1 = now.bottom - now.top; if (Math.abs(dy) < 1 && Math.abs(h0 - h1) < 1) { return; }
-    b.animate([{ transform: 'translateY(' + dy + 'px)', height: h0 + 'px', overflow: 'hidden' }, { transform: 'none', height: h1 + 'px', overflow: 'hidden' }], { duration: 420, easing: 'cubic-bezier(.3,0,.15,1)' });
+    var cut = 'inset(-130px -110px 0)'; // 只裁下边：弧光在框的上面，影子在两边
+    b.animate([{ transform: 'translateY(' + dy + 'px)', height: h0 + 'px', clipPath: cut }, { transform: 'none', height: h1 + 'px', clipPath: cut }], { duration: 420, easing: 'cubic-bezier(.3,0,.15,1)' });
   }
   function wait(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
 
@@ -1183,7 +1189,7 @@
   function start() {
     here = Math.max(0, starIndex(window.location.pathname)); coming = isRoute(window.location.pathname);
     if (starIndex(window.location.pathname) < 0 && !isRoute(window.location.pathname)) { here = document.querySelector('.post-content') ? 1 : 0; land = landTo = reading = 1; } // 直接打开文章：落在月球档案库
-    voyageLog();
+    voyageLog(); lamp();
     if (!g) { return; } watchHead();
     document.body.insertBefore(canvas, document.body.firstChild);
     resize();

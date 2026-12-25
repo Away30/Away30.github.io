@@ -1,6 +1,6 @@
 /* 星球电台、深空日报。页面由 scripts/radio/build.py 生成，播放和换台在 js/radio.js，左边那颗星球和飞船画在 js/voyage.js 的画布上 */
 html:has(.ra), html:has(.np) { background-image: none; }
-#board.ra-board, #board.np-board { position: relative; left: 50%; margin: 0; padding: 0; border: 0; border-radius: 0; background: none !important; box-shadow: none; transform: translateX(-50%); }
+#board.ra-board, #board.np-board { position: relative; left: 50%; max-width: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: none !important; box-shadow: none; transform: translateX(-50%); }
 #board.ra-board { width: min(1300px, 92vw); } #board.np-board { width: 100vw; margin-top: 66px !important; } main:has(.np) { padding: 0; overflow-x: clip; } /* 日报从顶栏底下铺满整个宽度；主题在竖屏时会把内容框往上提，要盖过它 */ html:has(.ra, .np) #scroll-top-button { display: none; } /* 两页都不长，按钮会压在字上 */
 .ra-board::before, .ra-board::after, .np-board::before, .np-board::after { display: none !important; }
 html[data-user-color-scheme='light'] main:has(.ra, .np) { padding-bottom: 0; background: none; }

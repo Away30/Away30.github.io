@@ -130,6 +130,39 @@ const tickets = async () => {
   ok('票根：票面图没有单独合成一层（否则高清屏会糊）', await p.evaluate(() => [...document.querySelectorAll('.ap-film')].every((i) => { const s = getComputedStyle(i); return s.willChange === 'auto' && s.transform.startsWith('matrix('); })));
   await p.evaluate(() => { window.AwayVoyage.go('/tags/'); }); await p.waitForTimeout(300); await idle(p); ok('票根：离开后收干净、没有报错', await p.evaluate(() => !document.querySelector('.ap-ticket')) && !errors.length, errors.join()); await x.close();
 };
+// ---- 留言板：留言在上、写留言的在下，点哪张抽哪张，离开时收干净
+const board = async () => {
+  const texts = ['还钱！', '福州首富', '笑死 😂说名字才能还啊', '骐宝我来了 😍', '嘿嘿', '留名留名', '太酷啦！', 'Anonymous', '2022.01.22', '2022.03.31'];
+  const look = (p) => p.evaluate((ts) => { const h = document.querySelector('.pk-host'), c = [...document.querySelectorAll('.pk-c')], all = h ? h.textContent : ''; return { hosts: document.querySelectorAll('.pk-host').length, cards: c.length, open: c.findIndex((e) => e.getAttribute('aria-expanded') === 'true'), lost: ts.filter((t) => !all.includes(t)), count: h && h.querySelector('.pk-hd').textContent, wide: document.documentElement.scrollWidth - innerWidth, seen: h && getComputedStyle(h.querySelector('.pk-win')).opacity === '1', h: h && h.querySelector('.pk-win').offsetHeight, under: h && h.nextElementSibling && h.nextElementSibling.id }; }, texts);
+  const ready = (p) => p.waitForFunction(() => { const w = document.querySelector('.pk-win'); return w && getComputedStyle(w).opacity === '1'; }, null, { timeout: 8000 }).catch(() => {}), strip = (p, i) => p.evaluate((k) => { const q = document.querySelectorAll('.pk-c')[k].getBoundingClientRect(); return [q.left + 90, q.top + 20]; }, i);
+  await Promise.all([(async () => {
+    const { p, x, errors } = await open(); await p.goto(B.url + '/board/', { waitUntil: 'load' }); await ready(p); await p.waitForTimeout(1800); let v = await look(p);
+    ok('留言板：4 条留言和 2 条回信都在，原来的评论区还在下面', v.cards === 4 && !v.lost.length && v.count === '留言4' && v.open === 3 && v.under === 'comments' && !(await p.content()).includes('你才是'), JSON.stringify(v));
+    await p.evaluate(() => { document.documentElement.style.scrollBehavior = 'auto'; scrollTo(0, 330); }); await p.waitForTimeout(200); const h = v.h; await p.mouse.click(...await strip(p, 1)); await p.waitForTimeout(1300); v = await look(p); ok('点第 2 张，换它抽出来，整叠高度不变', v.open === 1 && v.h === h, JSON.stringify(v));
+    await p.evaluate(() => document.querySelector('.pk-c').focus()); await p.keyboard.press('Enter'); await p.waitForTimeout(300); v = await look(p); ok('键盘也能点开', v.open === 0, JSON.stringify(v));
+    await p.evaluate(() => { window.AwayVoyage.pinned = true; window.AwayVoyage.go('/archives/'); }); await idle(p); v = await look(p); ok('离开留言板：明信片收干净', !v.hosts, JSON.stringify(v));
+    await p.evaluate(() => window.AwayVoyage.go('/board/')); await idle(p); await ready(p); v = await look(p); ok('再飞回来：还是一叠，不会叠两份', v.hosts === 1 && v.cards === 4 && v.seen && !errors.length, JSON.stringify(v) + errors.join()); await x.close();
+  })(), (async () => {
+    const { p, x, errors } = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }); await p.goto(B.url + '/board/', { waitUntil: 'load' }); await ready(p); await p.evaluate(() => { document.documentElement.style.scrollBehavior = 'auto'; scrollTo(0, 200); }); await p.waitForTimeout(1800);
+    await p.touchscreen.tap(...await strip(p, 0)); await p.waitForTimeout(1700); const v = await look(p), t = await p.evaluate(() => { const q = document.querySelector('.pk-c').getBoundingClientRect().top; return q >= 0 && q + 190 < innerHeight; }); ok('手机：点开第 1 张，整张在屏内，不横向溢出', v.open === 0 && t && v.wide <= 0 && !errors.length, JSON.stringify([v, t]) + errors.join()); await x.close();
+  })(), (async () => { // 还没打开的“写留言”也查着，接好后台就能用
+    const { p, x, errors } = await open(); await p.goto(B.url + '/board/', { waitUntil: 'load' }); await ready(p); const v = await p.evaluate(async () => {
+      const at = document.createElement('div'), wait = (ms) => new Promise((f) => setTimeout(f, ms)); document.querySelector('.page-content').append(at); const k = window.AwayBoard.make(at, window.AwayBoard.old.slice(), {}); k.show(); at.scrollIntoView({ behavior: 'instant' }); await wait(1500);
+      const under = k.wr.root.getBoundingClientRect().top > k.slot.getBoundingClientRect().bottom; k.wr.$ta.value = '路过，留个脚印'; k.wr.$who.value = '访客'; k.typed(); await wait(300); k.send(); const c = k.cards[4]; for (let i = 0; i < 80 && c && c.root.parentNode !== k.pile; i += 1) await wait(100); const y = c && c.root.getBoundingClientRect(), z = k.pile.getBoundingClientRect(); const out = { under, n: k.cards.length, open: k.state().open, wait: c && /待审核/.test(c.root.textContent), inside: c && c.root.parentNode === k.pile && y.top > z.top, clear: !k.wr.$ta.value && !k.wr.$who.value && !k.wr.busy }; k.kill(); return out; });
+    ok('写留言（还没打开）：在留言下面，寄出后插到最前面、标待审核，凹槽清空', v.under && v.n === 5 && v.open === 4 && v.wait && v.inside && v.clear && !errors.length, JSON.stringify(v) + errors.join()); await x.close();
+  })(), (async () => {
+    const { p, x, errors } = await open(); await p.addInitScript(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.toBlob = () => {}; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return this.id === 'voyage' ? get.call(this, k, ...a) : null; }; }); await p.goto(B.url + '/board/', { waitUntil: 'load' }); await ready(p); const v = await look(p), solid = await p.evaluate(() => /gradient/.test(getComputedStyle(document.querySelector('.pk-in')).backgroundImage));
+    ok('画不出星球和金属纹时，留言照样看得清', v.cards === 4 && v.seen && !v.lost.length && solid, JSON.stringify([v, solid])); await x.close();
+  })()]);
+};
+// ---- 正文框：弧光跟着星球换颜色，不撑出横向滚动条；电台和日报没有框
+const frame = async () => {
+  const want = { '/': ['earth', '150, 215, 225'], '/archives/': ['moon', '216, 230, 238'], '/categories/': ['mars', '255, 176, 128'], '/tags/': ['jupiter', '255, 205, 150'], '/board/': ['saturn', '255, 205, 150'], '/talking/': ['uranus', '170, 235, 235'], '/about/': ['neptune', '150, 195, 255'], '/links/': ['pluto', '244, 226, 208'], '/voyage/': ['earth', '150, 215, 225'], '/2022/01/21/hello-world/': ['moon', '216, 230, 238'], '/radio/': null, '/daily/': null }, miss = [];
+  const read = (p) => p.evaluate(() => { const b = document.querySelector('#board'), a = getComputedStyle(b, '::after'); return [document.documentElement.dataset.star, a.display === 'none' || a.content === 'none' ? '' : a.backgroundImage, document.documentElement.scrollWidth - innerWidth]; }), test = (u, v, k) => { const w = want[u]; if (w ? v[0] !== w[0] || !v[1].includes(w[1]) : v[1]) miss.push(`${k} ${u} ${v[0]} ${v[1].slice(0, 90)}`); if (v[2] > 0) miss.push(`${k} ${u} 宽出 ${v[2]}`); };
+  await Promise.all([['电脑', {}], ['手机', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]].map(async ([k, ctx]) => { const { p, x, errors } = await open({ reducedMotion: 'reduce', ...ctx }); for (const u of Object.keys(want)) { await p.goto(B.url + u, { waitUntil: 'load' }); await p.waitForFunction(() => document.documentElement.dataset.star, null, { timeout: 8000 }).catch(() => {}); await p.waitForTimeout(150); test(u, await read(p), k); } if (errors.length) miss.push(errors.join()); await x.close(); }));
+  const { p, x } = await open({ reducedMotion: 'reduce' }); await p.goto(B.url + '/tags/', { waitUntil: 'load' }); await p.waitForFunction(() => window.AwayVoyage); for (const [u, star] of [['/2022/01/21/hello-world/', 'jupiter'], ['/about/', 'neptune'], ['/2023/01/23/%E7%94%B5%E5%BD%B1%E7%A5%A8%E6%A0%B9%E5%8D%9A%E7%89%A9%E9%A6%86/', 'neptune']]) { await p.evaluate((v) => window.AwayVoyage.go(v), u); await p.waitForFunction((v) => window.location.pathname === v && !window.AwayVoyage.state().busy, u, { timeout: 15000 }); const v = await p.evaluate(() => document.documentElement.dataset.star); if (v !== star) miss.push(`从站内进 ${decodeURI(u)} 是 ${v}`); } await x.close();
+  ok('正文框的弧光跟着星球换颜色，不撑宽页面；电台和日报没有框', !miss.length, miss.join('\n      '));
+};
 // ---- 航程：一把从建站画到今天的尺子
 const journey = async () => {
   const { p, errors, x } = await open({ viewport: { width: 1440, height: 900 } });
@@ -296,7 +329,7 @@ const graphics = async () => {
   await p.evaluate(() => window.__gl.getExtension('WEBGL_lose_context').loseContext()); await p.waitForTimeout(1500); await p.evaluate(() => window.AwayVoyage.go('/tags/')); await p.waitForFunction(() => { const v = window.AwayVoyage.state(); return !v.busy && v.here === 'jupiter' && v.live.some((k) => /^jupiter(-s)?$/.test(k)); }, null, { timeout: 30000 }).catch(() => {}); const e = await state();
   ok('显卡中途被收走时换回后台线程接着画', e.gpu === -1 && e.live.some((k) => /^jupiter(-s)?$/.test(k)) && !errors.length, JSON.stringify(e) + errors.join()); await soft.close();
 };
-const only = process.env.ONLY && process.env.ONLY.split(','), jobs = { compare, degrade, radio, tickets, journey, journeyElse, planets }, heavy = { navigate, slow, paper, living, lowland, graphics };
+const only = process.env.ONLY && process.env.ONLY.split(','), jobs = { compare, degrade, radio, tickets, board, frame, journey, journeyElse, planets }, heavy = { navigate, slow, paper, living, lowland, graphics };
 const queue = Object.keys(jobs).filter((k) => !only || only.includes(k)); await Promise.all([0, 1, 2, 3].map(async () => { while (queue.length) await jobs[queue.shift()](); })); // 同时最多四组，再多就互相拖慢、误报超时
 for (const k of Object.keys(heavy)) if (!only || only.includes(k)) await heavy[k](); // 实时渲染吃 CPU；navigate 和 slow 要量时间；paper 要连算三年多的报纸，会把这个脚本占住二十多秒，别的组等不到回应就会误报超时。都放在最后一项一项跑
 await browser.close(); A.s.close(); B.s.close(); rmSync(old, { recursive: true, force: true });
