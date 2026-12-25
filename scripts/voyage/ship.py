@@ -45,13 +45,13 @@ def build(w,h,spp):
     disc((0,-26.95,4.4),2.62,2.95,hot); disc((0,-26.93,4.4),2.95,3.25,warm)
     for x,y,z,e in((-12.9,-26.5,1.4,900),(12.9,-26.5,1.4,900),(0,-29.5,4.4,260)):
         l=bpy.data.lights.new('p','POINT'); l.color=(.20,.55,1); l.energy=e; l.shadow_soft_size=1.2; o=bpy.data.objects.new('p',l); o.location=(x,y,z); sc.collection.objects.link(o)
-    sun((-.75,.25,-.5),(1,.72,.48),3.7,3); sun((.9,.35,-.1),(.18,.60,.72),1.3,8); sun((.05,.5,-1),(.55,.75,.85),1.0,10); return sc
+    sun((-1,0,0),(1,.70,.46),12,3); sun((1,0,0),(.10,.55,.70),1.5,8); sun((0,0,-1),(.30,.50,.60),.35,10); return sc # 方向在 aim() 里定
 C=Vector((0,-.3,1.3)); DIST=122
-def aim(sc,az,el,lens=52): # 光跟着镜头走，不跟着船走：无论船头朝哪边，主光都从画面左上来
+def aim(sc,az,el,lens=52): # 光跟着镜头走，不跟着船走：主光从画面右上、略偏后来，左边是青色补光，和 js/voyage.js 里 GLOBES 的太阳一致，船和星球的亮面在同一边
     for o in [o for o in bpy.data.objects if o.type=='CAMERA']: bpy.data.objects.remove(o)
     a,e=math.radians(az),math.radians(el); c=cam(C+Vector((math.sin(a)*math.cos(e),-math.cos(a)*math.cos(e),math.sin(e)))*DIST,C,lens=lens); c.data.clip_end=5000
     from mathutils import Matrix
-    for o,d in zip([o for o in bpy.data.objects if o.type=='LIGHT' and o.data.type=='SUN'],((.42,-.55,-.80),(-.92,.10,-.15),(.05,-1,.15))): # 镜头坐标：右、上、朝镜头
+    for o,d in zip([o for o in bpy.data.objects if o.type=='LIGHT' and o.data.type=='SUN'],((-.89,-.44,.13),(.93,.05,-.30),(.2,-.2,-1))): # 镜头坐标：右、上、朝镜头
         q=c.rotation_euler.to_matrix(); o.rotation_euler=(q@Vector(d)).to_track_quat('-Z','Y').to_euler()
     bpy.context.view_layer.update(); return c
 if __name__=='__main__':

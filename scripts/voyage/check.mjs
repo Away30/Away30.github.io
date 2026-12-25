@@ -23,7 +23,7 @@ const files = git('ls-tree', '-r', BASE, '--name-only').split('\n').filter(Boole
 const changed = files.filter((f) => !existsSync(join(ROOT, f)) || !readFileSync(join(ROOT, f)).equals(readFileSync(join(old, f))));
 ok('原站文件只改了样式和一个脚本', changed.every((f) => ['css/cyberpunk.css', 'js/cyberpunk.js'].includes(f)), changed.join(', '));
 
-const TYPE = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', json: 'application/json', webp: 'image/webp', jpg: 'image/jpeg', png: 'image/png', gif: 'image/gif', xml: 'application/xml', webm: 'video/webm', mp4: 'video/mp4' };
+const TYPE = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', json: 'application/json', webp: 'image/webp', avif: 'image/avif', bin: 'application/octet-stream', jpg: 'image/jpeg', png: 'image/png', gif: 'image/gif', xml: 'application/xml', webm: 'video/webm', mp4: 'video/mp4' };
 const serve = (dir) => new Promise((done) => {
   const s = createServer((q, r) => {
     let f = join(dir, decodeURIComponent(q.url.split('?')[0])); if (existsSync(f) && statSync(f).isDirectory()) f = join(f, 'index.html');
@@ -32,7 +32,7 @@ const serve = (dir) => new Promise((done) => {
     if (m) { const a = +m[1], z = m[2] ? +m[2] : b.length - 1; r.writeHead(206, { ...h, 'content-range': `bytes ${a}-${z}/${b.length}` }); r.end(b.subarray(a, z + 1)); } else { r.writeHead(200, h); r.end(b); }
   }).listen(0, () => done({ s, url: `http://localhost:${s.address().port}` }));
 });
-const A = await serve(old), B = await serve(ROOT), browser = await chromium.launch();
+const A = await serve(old), B = await serve(ROOT), browser = await chromium.launch({ args: ['--disable-3d-apis'] }); // 前面各项都按没有显卡加速来查，显卡路线在最后单独查
 async function open(ctx = {}) {
   const x = await browser.newContext({ viewport: { width: 1440, height: 810 }, colorScheme: 'dark', ...ctx }), errors = [];
   await x.route((u) => u.hostname !== 'localhost', (r) => {
@@ -43,7 +43,7 @@ async function open(ctx = {}) {
   });
   const p = await x.newPage(); p.on('pageerror', (e) => errors.push(e.message)); return { p, x, errors };
 }
-const idle = (p) => p.waitForFunction(() => window.AwayVoyage && !window.AwayVoyage.state().busy, null, { timeout: 15000 });
+const idle = (p) => p.waitForFunction(() => window.AwayVoyage && !window.AwayVoyage.state().busy, null, { timeout: 15000 }).catch(async (e) => { throw new Error('15 秒还没停下：' + await p.evaluate(() => location.pathname + ' ' + JSON.stringify(window.AwayVoyage && window.AwayVoyage.state())) + '\n' + e.stack); });
 
 // ---- 逐页对照
 const snap = () => {
@@ -89,7 +89,7 @@ const navigate = async () => {
   });
   ok(`飞行时内容一直可见（${Math.round(seen.swapped)} 毫秒换好，飞行 ${Math.round(seen.flying)} 毫秒）`, seen.swapped > 0 && seen.swapped < 900 && seen.blank < 450 && seen.flying > 1500, JSON.stringify(seen));
   await p.evaluate((u) => { window.AwayVoyage.go(u); }, '/2023/01/23/' + encodeURIComponent('电影票根博物馆') + '/'); await p.waitForTimeout(300); await idle(p); await p.waitForTimeout(600); await p.evaluate(() => window.scrollTo({ top: 1500, behavior: 'instant' })); await p.waitForTimeout(60); // 刚滚完马上点，位置也要记住
-  await p.click('#navbar .nav-link[href="/categories/"]'); await p.waitForTimeout(300); await idle(p); await p.goBack(); await p.waitForTimeout(300); await idle(p); await p.waitForTimeout(600); const back = await p.evaluate(() => Math.round(window.scrollY)); ok('后退回到上次读到的位置', Math.abs(back - 1500) < 60, back);
+  await p.evaluate(() => document.querySelector('#navbar .nav-link[href="/categories/"]').click()); /* 不用 p.click：顶栏已经滚出屏幕，它会先把页面往上滚，记下的位置就不是 1500 了 */ await p.waitForTimeout(300); await idle(p); await p.goBack(); await p.waitForTimeout(300); await idle(p); await p.waitForTimeout(600); const back = await p.evaluate(() => Math.round(window.scrollY)); ok('后退回到上次读到的位置', Math.abs(back - 1500) < 60, back);
   for (const h of ['/categories/', '/tags/', '/']) await p.click(`#navbar .nav-link[href="${h}"]`);
   await p.waitForTimeout(200); await idle(p); await p.waitForTimeout(300); await idle(p); ok('连点只认最后一个', await at() === '/ earth 首页', await at());
   await p.click('#search-btn a'); await p.waitForTimeout(700); await p.fill('#local-search-input', '电影'); await p.waitForTimeout(700); ok('站内搜索', await p.locator('.search-list-title').count() > 0);
@@ -253,7 +253,7 @@ const degrade = async () => {
   const stars = await c.p.evaluate(() => window.AwayVoyage.stars.map((s) => [s.id, s.path])), miss = [];
   for (const [id, path] of stars) {
     await c.p.goto(B.url + path, { waitUntil: 'load' }); if (!(await c.p.evaluate(() => getComputedStyle(document.documentElement).backgroundImage)).includes(`/${id}.webp`)) miss.push(`${path} 的底图不是 ${id}`);
-    miss.push(...await c.p.evaluate((n) => Promise.all(['.webp', '-s.webp', '-c.webp', '-c-s.webp', '-g.webp', '-g-s.webp'].map((e) => fetch(`/img/voyage/${n}${e}`, { method: 'HEAD' }).then((r) => (r.ok ? '' : `缺 ${n}${e}`)))).then((v) => v.filter(Boolean)), id));
+    miss.push(...await c.p.evaluate((n) => Promise.all(['.webp', '-s.webp', '-l.webp', '-l.webm', '-g.webp', '-g-s.webp', '-2.avif', ...(/jup|sat|nep/.test(n) ? ['-1.webp', '-1-s.webp', '-f.webp'] : ['-c.webp', '-c-s.webp', '-2n.avif', '-2h.webp']), ...(n === 'earth' ? ['-b.webp', '-b-s.webp', '-f.webp', '-k.webp'] : [])].map((e) => fetch(`/img/voyage/${n}${e}`, { method: 'HEAD' }).then((r) => (r.ok ? '' : `缺 ${n}${e}`)))).then((v) => v.filter(Boolean)), id));
   }
   ok(`${stars.length} 个栏目各有自己的星球，静态图和实时贴面齐全`, stars.length === 8 && !miss.length, miss.join('、'));
   // 量右上角星球所在区域的平均亮度：纯底色约 10，有星球时明显更亮
@@ -274,7 +274,30 @@ const living = async () => {
   const v = await w.p.evaluate(() => { const c = document.querySelector('canvas'), d = c.getContext('2d').getImageData(c.width * .55, c.height * .1, c.width * .4, c.height * .5).data; let a = 0; for (let i = 0; i < d.length; i += 4) a += d[i] + d[i + 1] + d[i + 2]; return [window.AwayVoyage.state().here, window.AwayVoyage.state().live.length, a / d.length * 4 / 3]; });
   ok('没有后台线程时用静态图，照样能飞', v[0] === 'jupiter' && !v[1] && v[2] > 22 && !w.errors.length, JSON.stringify(v) + w.errors.join()); await w.x.close();
 };
-const only = process.env.ONLY && process.env.ONLY.split(','), jobs = { compare, navigate, slow, degrade, radio, tickets, journey, journeyElse, planets, paper };
-await Promise.all(Object.keys(jobs).filter((k) => !only || only.includes(k)).map((k) => jobs[k]())); if (!only || only.includes('living')) await living(); // 实时渲染吃 CPU，放在最后单独跑
+// ---- 没有显卡加速时，文章页背景用事先录好的低空循环录像
+const lowland = async () => {
+  const { p, x } = await open(); await p.goto(B.url + '/2022/01/21/hello-world/', { waitUntil: 'load' }); await p.waitForTimeout(4000); const m = await moved(p), s = await p.evaluate(() => window.AwayVoyage.state());
+  ok('没有显卡加速：打开文章也是会动的低空画面', s.gpu === -1 && s.land === 1 && m[0] > 1.5 && m[1] > 5, JSON.stringify([m, s.gpu, s.land])); if (x) await x.close();
+};
+// ---- 显卡路线（js/planet.js）：这里没有真显卡，用浏览器自带的软件模拟，窗口开小一点
+const moved = (p) => p.evaluate(async () => { const c = document.getElementById('voyage'), g = c.getContext('2d'), n = Math.floor(c.width * .4), m = Math.floor(c.height * .3), look = () => g.getImageData(c.width - n, c.height - m, n, m).data, a = look(); await new Promise((ok) => setTimeout(ok, 2500)); const b = look(); let d = 0, l = 0; for (let i = 0; i < a.length; i += 4) { d += Math.abs(a[i] - b[i]); l += a[i]; } return [d * 4 / a.length, l * 4 / a.length]; });
+const graphics = async () => {
+  const soft = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] }), x = await soft.newContext({ viewport: { width: 640, height: 400 }, colorScheme: 'dark' }), p = await x.newPage(), errors = [], lost = []; p.on('pageerror', (e) => errors.push(e.message)); p.on('response', (q) => { if (q.url().includes('/img/voyage/') && q.status() >= 400) lost.push(basename(q.url())); });
+  await x.route((u) => u.hostname !== 'localhost', (q) => { const n = basename(new URL(q.request().url()).pathname); return LIBS && existsSync(join(LIBS, n)) ? q.fulfill({ path: join(LIBS, n) }) : q.abort(); });
+  await p.addInitScript(() => { window.VOYAGE_FORCE = true; window.addEventListener('load', () => { window.AwayVoyage.pinned = true; }); /* 软件模拟慢，别让它自己退回后备 */ const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { const c = get.call(this, k, ...a); if (k === 'webgl2') { window.__gl = c; } return c; }; });
+  const state = () => p.evaluate(() => { const s = window.AwayVoyage.state(); return { gpu: s.gpu, live: s.live, land: s.land, error: s.error }; }), miss = [];
+  await p.goto(B.url + '/', { waitUntil: 'load' });
+  for (const [id, path] of [['earth', '/'], ['moon', '/archives/'], ['mars', '/categories/'], ['jupiter', '/tags/'], ['saturn', '/board/'], ['uranus', '/talking/'], ['neptune', '/about/'], ['pluto', '/links/']]) { // 直接切过去，不等一整趟飞行
+    await p.goto(B.url + path, { waitUntil: 'load' }); await p.waitForFunction((n) => window.AwayVoyage && window.AwayVoyage.state().live.includes(n), id, { timeout: 30000 }).catch(() => miss.push(`${id} 没画出来`)); const s = await state(); if (s.gpu !== 2 || s.error) miss.push(`${id} ${JSON.stringify(s)}`);
+  }
+  ok('显卡路线：八颗星球都画得出来，文件齐全', !miss.length && !lost.length && !errors.length, [...miss, ...lost, ...errors].join('、'));
+  await p.goto(B.url + '/2022/01/21/hello-world/', { waitUntil: 'load' }); await p.waitForFunction(() => window.AwayVoyage && window.AwayVoyage.state().live.includes('moon'), null, { timeout: 30000 }).catch(() => {}); await p.waitForTimeout(1500); const m = await moved(p), s = await state();
+  ok('显卡路线：打开文章时停在低空，地面一直在动', s.land === 1 && m[0] > 1.5 && m[1] > 5, JSON.stringify([m, s]));
+  await p.evaluate(() => window.__gl.getExtension('WEBGL_lose_context').loseContext()); await p.waitForTimeout(1500); await p.evaluate(() => window.AwayVoyage.go('/tags/')); await p.waitForFunction(() => { const v = window.AwayVoyage.state(); return !v.busy && v.here === 'jupiter' && v.live.some((k) => /^jupiter(-s)?$/.test(k)); }, null, { timeout: 30000 }).catch(() => {}); const e = await state();
+  ok('显卡中途被收走时换回后台线程接着画', e.gpu === -1 && e.live.some((k) => /^jupiter(-s)?$/.test(k)) && !errors.length, JSON.stringify(e) + errors.join()); await soft.close();
+};
+const only = process.env.ONLY && process.env.ONLY.split(','), jobs = { compare, degrade, radio, tickets, journey, journeyElse, planets }, heavy = { navigate, slow, paper, living, lowland, graphics };
+const queue = Object.keys(jobs).filter((k) => !only || only.includes(k)); await Promise.all([0, 1, 2, 3].map(async () => { while (queue.length) await jobs[queue.shift()](); })); // 同时最多四组，再多就互相拖慢、误报超时
+for (const k of Object.keys(heavy)) if (!only || only.includes(k)) await heavy[k](); // 实时渲染吃 CPU；navigate 和 slow 要量时间；paper 要连算三年多的报纸，会把这个脚本占住二十多秒，别的组等不到回应就会误报超时。都放在最后一项一项跑
 await browser.close(); A.s.close(); B.s.close(); rmSync(old, { recursive: true, force: true });
 console.log(bad ? `\n${bad} 项没通过` : '\n全部通过'); process.exit(bad ? 1 : 0);
