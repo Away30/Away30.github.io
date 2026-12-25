@@ -14,4 +14,11 @@ def run(name,N,base,par,ext=None,threads=3):
             else: q.write(k+' '+' '.join(map(str,np.atleast_1d(v)))+'\n')
         q.write(f'threads {threads}\n')
     if ext is not None: ext.astype('f4').tofile(f'{name}.ext'); a.append(f'{name}.ext')
-    t=time.time(); subprocess.run(a,check=True); print(name,N,round(time.time()-t,1),'s'); return np.fromfile(f'{name}.out','f4').reshape(6,N,N,5), np.fromfile(f'{name}.flow','f4').reshape(6,640,640,3)
+    t=time.time(); subprocess.run(a,check=True); print(name,N,round(time.time()-t,1),'s'); return np.memmap(f'{name}.out','f4','r',shape=(6,N,N,5)), np.fromfile(f'{name}.flow','f4').reshape(6,640,640,3)
+
+def finish(q,out,a,b): # 细丝乘到底色上；算的边长是成品的两倍，四个点合一个，细线不会断成锯齿
+    N=out.shape[1]; k=2 if N>2048 else 1; r=np.empty((6,N//k,N//k,3),'f2')
+    for f in range(6):
+        o=np.asarray(out[f]); c=np.clip(o[...,:3],0,1)*(1+a*o[...,3:4]+b*o[...,4:5]); c=np.clip(c,0,1)
+        r[f]=c if k<2 else (c[::2,::2]+c[1::2,::2]+c[::2,1::2]+c[1::2,1::2])/4
+    np.save(q+'.rgb.npy',r); os.remove(q+'.out')
