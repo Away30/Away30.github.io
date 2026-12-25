@@ -1,6 +1,6 @@
-"""星球近景：从低轨道往下看，给日报的星球见闻配图。python3 scripts/radio/near.py [编号…]，不写编号就全部重做。
+"""星球近景：从低轨道往下看，铺在日报头版上。python3 scripts/radio/near.py [编号…]，不写编号就全部重做。
 和 planet.py 用同一个公式、同一份配方，所以和整颗星球是同一个地方，只是走近了。写出 img/radio/<编号>-near.webp。
-镜头默认就能看；想换个地方，在 planets.json 那颗里加 near：lat、lon 是看哪儿（弧度），far 是离球心几个半径，fov、pitch、roll 是视角、抬头、歪头（度）。有星环的星球用 far 2.7、fov 46、pitch 6、lat .11，环会横过画面。"""
+镜头默认就能看；想换个地方，在 planets.json 那颗里加 near：lat、lon 是看哪儿（弧度），far 是离球心几个半径，fov、pitch、roll 是视角、抬头、歪头（度）。有星环的星球用 far 2.3、fov 50、pitch 20、roll 16、lat .14，环会横过画面。上面三分之一和右边要留黑，报头和正文压在那儿。"""
 import sys, os, json
 import numpy as np
 from PIL import Image
@@ -12,7 +12,7 @@ def soft(h):  # 坑沿是突变的，抹一个像素，免得出锯齿
     e = np.pad(h, 1, mode='edge'); return (e[1:-1, 1:-1] * 2 + e[:-2, 1:-1] + e[2:, 1:-1] + e[1:-1, :-2] + e[1:-1, 2:]) / 6
 
 def near(c, W, H, k=1.):
-    v = {'lat': .05, 'lon': 0., 'far': 1.62, 'fov': 42, 'pitch': 25, 'roll': 22, 'sun': [-.86, .22, .30], **c.get('near', {})}; W = int(W * k); H = int(H * k)
+    v = {'lat': .05, 'lon': 0., 'far': 1.66, 'fov': 47, 'pitch': 35, 'roll': 20, 'sun': [-.86, .22, .30], **c.get('near', {})}; W = int(W * k); H = int(H * k)
     u = np.array([np.cos(v['lat']) * np.sin(v['lon']), -np.cos(v['lat']) * np.cos(v['lon']), np.sin(v['lat'])]); O = u * v['far']; east = unit(np.cross([0, 0, 1.], u)); north = np.cross(u, east)
     a = np.radians(v['pitch']); f = -u * np.cos(a) + north * np.sin(a); up = u * np.sin(a) + north * np.cos(a); r = np.cross(f, up); t = np.radians(v['roll']); r, up = r * np.cos(t) + up * np.sin(t), up * np.cos(t) - r * np.sin(t)
     y, x = np.mgrid[0:H, 0:W]; s = np.tan(np.radians(v['fov'] / 2)) / (H / 2); d = unit(f + r * ((x + .5 - W / 2) * s)[..., None] - up * ((y + .5 - H / 2) * s)[..., None])
@@ -38,6 +38,6 @@ def ringat(c):
     return lambda r: np.interp((r - a) / (b - a), ts, den, left=0, right=0)
 
 if __name__ == '__main__':
-    k = float(os.environ.get('K', '1')); W, H = 1120, 900
+    k = float(os.environ.get('K', '1')); W, H = 2400, 1200
     for c in json.load(open(os.path.join(P.HERE, 'planets.json'))):
         if len(sys.argv) < 2 or c['id'] in sys.argv[1:]: f = os.path.join(P.OUT, c['id'] + '-near.webp'); near(c, W, H, k).save(f, quality=80, method=6); print(c['id'], os.path.getsize(f) // 1024, 'KB', flush=True)

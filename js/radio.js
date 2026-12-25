@@ -1,7 +1,7 @@
 /*
  * 星球电台：把 radio/index.html 里那串歌变成一台收音机。一次显示一首，底下一排小星球用来换歌，苹果 30 秒试听在页面里直接放。
  * 星球、飞船和轨道画在背景画布上（js/voyage.js 的 tune、lap）：换歌 = 飞过去，飞船绕一圈 = 试听放完。
- * 由 js/pages.js 加载，换页后再由它调用一次。日报在 js/daily.js，这里只管“听今天这首”点过来以后接着放。
+ * 由 js/pages.js 加载，换页后再由它调用一次。日报在 js/daily.js，这里只管点了播放键过来以后接着放。
  */
 (function () {
   'use strict';
@@ -9,7 +9,7 @@
   function el(tag, cls, html) { var n = document.createElement(tag); if (cls) { n.className = cls; } if (html) { n.innerHTML = html; } return n; }
   function clock(t) { t = Math.floor(t + .05); return Math.floor(t / 60) + ':' + ('0' + t % 60).slice(-2); }
   var PLAY = '<svg width="20" height="22" viewBox="0 0 20 22" aria-hidden="true"><path d="M2 1.6v18.8a1 1 0 0 0 1.5.86l15.6-9.4a1 1 0 0 0 0-1.72L3.5.74A1 1 0 0 0 2 1.6z" fill="currentColor"/></svg>', PAUSE = '<svg width="18" height="20" viewBox="0 0 18 20" aria-hidden="true"><path d="M2 1h4.6v18H2zM11.4 1H16v18h-4.6z" fill="currentColor"/></svg>';
-  document.addEventListener('click', function (e) { var a = e.target.closest && e.target.closest('.np-listen'); if (a) { wanted = a.hash.slice(1); } }, true);
+  document.addEventListener('click', function (e) { var a = e.target.closest && e.target.closest('.np-song a'); if (a) { wanted = a.hash.slice(1); } }, true);
 
   function run(alive) {
     var box = document.querySelector('.ra'), first = landed, V = window.AwayVoyage; landed = false; root.classList.remove('ra-wait'); if (!box || box.classList.contains('ra-live')) { return; }

@@ -1,18 +1,18 @@
 """生成“星球电台”和“深空日报”两页：python3 scripts/radio/build.py
 
-加歌、加稿子以后跑一遍就行。平时不用跑：日报由网页按当天日期自己排（js/daily.js），这里只把资料放进页面，再排一份当天的静态版给没有脚本的人看。
+加歌、加稿子以后跑一遍就行。平时不用跑：日报由网页按当天日期自己排（js/daily.js，星图在 js/sky.js），这里只把资料放进页面，再排一份当天的静态版给没有脚本的人看。
   songs.json    每首歌一条：id、date、title、artist、lyrics（[[英文, 中文], …]，只有中文就写 [[中文]]）、note（感想）；preview（苹果 30 秒试听）、apple、netease 没有就不写。
   daily.json    first：创刊日。issues：指定某一天怎么排，{日期: {song, title, body, history, good, bad}}，平时不用写。
-                stories：agy 给某首歌写的头版稿，{歌的 id: [{from, title, body}]}；没有稿子的歌，头版就用歌词和博主的感想。
-                tales：星球见闻 [{song, from, title, body}]，一颗星球一篇小报道，轮到那首歌上头版时登；almanac：黄历 [{from, good, bad}]。from 是从哪天起可以用，写加进来的那天。
+                tales：星球见闻 [{song, from, title, body}]，一颗星球一篇小报道，轮到那首歌时登在头版，还没有稿子就放歌词；almanac：黄历 [{from, good, bad}]。from 是从哪天起可以用，写加进来的那天。
   history.json  历史上的今天，{月-日: {year, text}}，一年一轮；有照片再写 image、alt、credit。
+  stars.json    今夜星空用的星表和星座连线，不用改。
   标题里的 | 是允许换行的地方，不会显示出来。
 页面外壳取自 voyage/index.html。需要 node。
 """
 import os, re, json, html, subprocess
 from datetime import date, datetime, timedelta, timezone
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, '../..'); read = lambda p: open(os.path.join(ROOT, p), encoding='utf8').read(); e = lambda s: html.escape(s, quote=True)
-SONGS, D = json.loads(read('scripts/radio/songs.json')), json.loads(read('scripts/radio/daily.json')); HISTORY = json.loads(read('scripts/radio/history.json')); SHELL = read('voyage/index.html')
+SONGS, D = json.loads(read('scripts/radio/songs.json')), json.loads(read('scripts/radio/daily.json')); HISTORY = json.loads(read('scripts/radio/history.json')); STARS = json.loads(read('scripts/radio/stars.json')); SHELL = read('voyage/index.html')
 BORN, DAY = date(2022, 1, 19), 86400 * 17 / 149597870.7; TODAY = max(D['first'], datetime.now(timezone(timedelta(hours=8))).strftime('%Y-%m-%d'))
 on = lambda s: date(*map(int, s.split('-'))); days = lambda s: (on(s) - BORN).days; au = lambda s: (days(s) + .5) * DAY  # 按当天中午算
 dot = lambda s: s.replace('-', '.'); plain = lambda s: s.replace('|', '')
@@ -44,10 +44,9 @@ def radio():
     page('radio/', '星球电台', '一首歌一颗星球', f'    <section class="ra" data-first="{D['first']}" data-days="{days_}">\n      <ol class="ra-list">\n' + '\n'.join(out) + '\n      </ol>\n    </section>', 'ra-board')
 
 def daily():
-    keep = ('id', 'title', 'artist', 'date', 'lyrics', 'note'); songs = [{**{k: s[k] for k in keep}, 'ring': int(RING(s['id'])), 'play': int(bool(s.get('preview'))), 'stories': D['stories'].get(s['id'], [])} for s in sorted(SONGS, key=lambda s: s['date'])]
-    data = {'first': D['first'], 'songs': songs, 'issues': D['issues'], 'tales': D['tales'], 'almanac': D['almanac'], 'history': HISTORY}; text = json.dumps(data, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
-    paper = subprocess.run(['node', '--input-type=module', '-e', "import fs from 'node:fs'; (0, eval)(fs.readFileSync('js/daily.js', 'utf8')); process.stdout.write(globalThis.AwayDaily.html(JSON.parse(fs.readFileSync(0, 'utf8')), process.argv[1]));", TODAY], input=text, cwd=ROOT, capture_output=True, text=True, check=True).stdout
-    page('daily/', '深空日报', '每天一首歌、一颗星球，和一点星球见闻', f'    <section class="np" data-day="{TODAY}">\n{paper}\n    </section>\n    <script type="application/json" class="np-data">{text}</script>', 'np-board')
-RECIPE = {c['id']: c for c in json.loads(read('scripts/radio/planets.json'))}; RING = lambda i: 'ring' in RECIPE.get(i, {})
+    keep = ('id', 'title', 'artist', 'date', 'lyrics', 'note'); songs = [{**{k: s[k] for k in keep}, 'play': int(bool(s.get('preview')))} for s in sorted(SONGS, key=lambda s: s['date'])]
+    data = {'first': D['first'], 'songs': songs, 'issues': D['issues'], 'tales': D['tales'], 'almanac': D['almanac'], 'history': HISTORY, 'stars': STARS['stars'], 'lines': STARS['lines']}; text = json.dumps(data, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
+    paper = subprocess.run(['node', '--input-type=module', '-e', "import fs from 'node:fs'; for (const f of ['js/sky.js', 'js/daily.js']) (0, eval)(fs.readFileSync(f, 'utf8')); process.stdout.write(globalThis.AwayDaily.html(JSON.parse(fs.readFileSync(0, 'utf8')), process.argv[1]));", TODAY], input=text, cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    page('daily/', '深空日报', '每日一期：星球见闻、今夜星空、历史上的今天、航行黄历', f'    <section class="np" data-day="{TODAY}">\n{paper}\n    </section>\n    <script type="application/json" class="np-data">{text}</script>', 'np-board')
 if __name__ == '__main__':
-    ids = [t['song'] for t in D['tales'] + list(D['issues'].values())] + list(D['stories']); assert not [i for i in ids if i not in song], '日报里写了歌单里没有的歌'; assert not [k for k in HISTORY if not re.fullmatch(r'\d\d-\d\d', k)]; radio(); daily()
+    ids = [t['song'] for t in D['tales'] + list(D['issues'].values())]; assert not [i for i in ids if i not in song], '日报里写了歌单里没有的歌'; assert not [k for k in HISTORY if not re.fullmatch(r'\d\d-\d\d', k)]; radio(); daily()
