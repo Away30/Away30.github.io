@@ -1,5 +1,5 @@
 // 检查星际航行背景有没有碰坏原站。用法：
-//   npm i --no-save playwright && node scripts/voyage/check.mjs [基准分支，默认 origin/main]
+//   npm i --no-save playwright && node scripts/voyage/check.mjs [基准提交，默认是改版上线前的原站]
 //   只跑几组：ONLY=planets,paper node scripts/voyage/check.mjs（电台、日报这两组）
 // 1. HTML 文件和基准分支逐字节一致；2. 每个页面“站内飞过去”和“原站直接打开”内容一致；3. 导航、后退、连点、搜索、降级都正常。
 // 外网 CDN 不通时，把用到的库按文件名放进一个目录，用 VOYAGE_LIBS=目录 指过去。
@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..'), BASE = process.argv[2] || 'origin/main', LIBS = process.env.VOYAGE_LIBS;
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..'), BASE = process.argv[2] || '26aa2e7', LIBS = process.env.VOYAGE_LIBS;
 const git = (...a) => execFileSync('git', ['-c', 'core.quotepath=off', ...a], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 });
 let bad = 0;
 const ok = (name, pass, detail = '') => { if (!pass) bad += 1; console.log(pass ? '  ok ' : 'FAIL ', name, pass ? '' : detail); };
