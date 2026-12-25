@@ -11,9 +11,9 @@
     var p = (brk + 15) & ~15; need(p + n); brk = p + n; return p;
   }
   function sheet(w, h) { return new OffscreenCanvas(w, h); }
-  function luts(cyan) { // cyan：冷光是青色的星球（天王星）
+  function luts(kind) { // 灯光从暗到亮的颜色。kind：true 是冷光偏青的星球（天王星）；一组颜色是电台里自己带灯色的星球
     var hue = new Float32Array(ex.memory.buffer, ex.addr(3), 1028), i, k;
-    var at = [0, .22, .42, .55, .70, .85, 1], col = (cyan ? [[.03, .68, 1], [.06, .80, 1], [.45, .92, 1]] : [[.08, .34, 1], [.28, .68, 1], [.62, .88, 1]]).concat([[1, .92, .80], [1, .46, .12], [1, .30, .05], [1, .05, .03]]);
+    var at = [0, .22, .42, .55, .70, .85, 1], col = kind && kind.length ? kind : (kind ? [[.03, .68, 1], [.06, .80, 1], [.45, .92, 1]] : [[.08, .34, 1], [.28, .68, 1], [.62, .88, 1]]).concat([[1, .92, .80], [1, .46, .12], [1, .30, .05], [1, .05, .03]]);
     for (i = 0; i <= 256; i += 1) { k = 0; while (k < 5 && i / 256 > at[k + 1]) { k += 1; } var t = Math.min(1, (i / 256 - at[k]) / (at[k + 1] - at[k])); for (var c = 0; c < 3; c += 1) { hue[i * 4 + c] = col[k][c] + (col[k + 1][c] - col[k][c]) * t; } }
   }
   function fetchBlob(url) { return fetch(url).then(function (r) { if (!r.ok) { throw new Error(url); } return r.blob(); }); }
@@ -38,7 +38,7 @@
   }
   function load(m) {
     if (m.ring) { return loadRing(m); }
-    if (slots[m.id]) { slots[m.id].dead = true; } var s = slots[m.id] = { N: m.N, t: 0, out: 0, size: 0, ra: m.ra, cyan: !!m.cyan };
+    if (slots[m.id]) { slots[m.id].dead = true; } var s = slots[m.id] = { N: m.N, t: 0, out: 0, size: 0, ra: m.ra, hue: m.glow || !!m.cyan };
     return Promise.all([fetchBlob(m.c), fetchBlob(m.g)]).then(function (q) {
       var a = decode(q[0], s), b = decode(q[1], s), shut = function (im) { if (im) { im.close(); } }; b.catch(function () { });
       var big = m.N > 512, job = (big ? bulk : line).then(function () { return a; }).then(function (im) {
@@ -73,7 +73,7 @@
     if (s.ring) { drawRing(m); return; }
     var t0 = performance.now(), n = Math.min(m.size, 2048); outBuf();
     new Float32Array(ex.memory.buffer, ex.addr(0), 64).set(m.par); if (s.ra && draw.ra !== m.id) { var B = new Float32Array(ex.memory.buffer, ex.addr(4), 1025), T = s.ra; for (var i = 0; i < 1025; i += 1) { var q = i / 1024 * (T.length - 3), k = Math.min(T.length - 4, Math.floor(q)); B[i] = T[2 + k] + (T[3 + k] - T[2 + k]) * (q - k); } draw.ra = m.id; }
-    if (s.cyan !== !!luts.now) { luts(s.cyan); luts.now = s.cyan; } var y0 = m.y0 || 0, y1 = m.y1 || n; ex.globe(s.t, draw.out, n, y0, y1); var b = paint(n, y0, y1); postMessage({ id: m.id, tag: m.tag, y: y0, bmp: b, ms: performance.now() - t0 }, [b]); // 几个线程各画一段，网页那边拼起来
+    if (s.hue !== luts.now) { luts(s.hue); luts.now = s.hue; } var y0 = m.y0 || 0, y1 = m.y1 || n; ex.globe(s.t, draw.out, n, y0, y1); var b = paint(n, y0, y1); postMessage({ id: m.id, tag: m.tag, y: y0, bmp: b, ms: performance.now() - t0 }, [b]); // 几个线程各画一段，网页那边拼起来
   }
   var boot = WebAssembly.instantiate(Uint8Array.from(atob('@@WASM@@'), function (c) { return c.charCodeAt(0); })).then(function (r) { ex = r.instance.exports; brk = ex.memory.buffer.byteLength; luts(); });
   onmessage = function (e) {

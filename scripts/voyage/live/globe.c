@@ -19,7 +19,7 @@ typedef struct {
   f32 m[9];            /* 0  视图 → 贴面的旋转，按列 */
   f32 lv[3][3];        /* 9  三盏平行光在贴面坐标里的方向 */
   f32 lc[3][4];        /* 18 颜色 × 强度 / π */
-  f32 amb[4];          /* 30 环境光 */
+  f32 amb[4];          /* 30 环境光；第四个：灯只在背光面亮的程度，0 = 一直亮（八颗行星都是 0） */
   f32 rim[4];          /* 34 大气边光颜色 */
   f32 lit[3];          /* 38 边光的朝向 x、y、背光侧 */
   f32 hmin, hmax;      /* 41 高度范围（以半径为 1） */
@@ -139,6 +139,7 @@ EXPORT(globe) void globe(const Tex *t, u32 *out, int S, int y0, int y1) { /* 画
             l0 = SEL(MUL(l0, MAX(zero, s)), l0, go); } }
         if (rings) { f32 A[4], B[4], C[4], D[4]; wasm_v128_store(A, dx); wasm_v128_store(B, dy); wasm_v128_store(C, dz); wasm_v128_store(D, l0); for (int k = 0; k < 4; k++) if (D[k] > .003f) D[k] *= ringShade(A[k], B[k], C[k]); l0 = wasm_v128_load(D); }
         const V k2 = K_(1 / 65025.f); cr = MUL(MUL(MUL(cr, cr), k2), ADD(ADD(K_(P.amb[0]), MUL(l0, K_(P.lc[0][0]))), ADD(MUL(l1, K_(P.lc[1][0])), MUL(l2, K_(P.lc[2][0]))))); cg = MUL(MUL(MUL(cg, cg), k2), ADD(ADD(K_(P.amb[1]), MUL(l0, K_(P.lc[0][1]))), ADD(MUL(l1, K_(P.lc[1][1])), MUL(l2, K_(P.lc[2][1]))))); cb = MUL(MUL(MUL(cb, cb), k2), ADD(ADD(K_(P.amb[2]), MUL(l0, K_(P.lc[0][2]))), ADD(MUL(l1, K_(P.lc[1][2])), MUL(l2, K_(P.lc[2][2])))));
+        if (P.amb[3] > 0) ce = MUL(ce, MAX(K_(1 - P.amb[3]), MIN(one, SUB(K_(.55f), MUL(dot3(dx, dy, dz, P.lv[0]), K_(3.4f))))));
         if (wasm_v128_any_true(wasm_f32x4_gt(ce, K_(3)))) { V h0 = wasm_v128_load(HUE[(int)L4(hu, 0)]), h1 = wasm_v128_load(HUE[(int)L4(hu, 1)]), h2 = wasm_v128_load(HUE[(int)L4(hu, 2)]), h3 = wasm_v128_load(HUE[(int)L4(hu, 3)]), s0 = wasm_i32x4_shuffle(h0, h1, 0, 4, 1, 5), s1_ = wasm_i32x4_shuffle(h2, h3, 0, 4, 1, 5), s2 = wasm_i32x4_shuffle(h0, h1, 2, 6, 3, 7), s3 = wasm_i32x4_shuffle(h2, h3, 2, 6, 3, 7); ce = MUL(MUL(ce, ce), K_(P.emi / 65025.f)); cr = ADD(cr, MUL(ce, wasm_i64x2_shuffle(s0, s1_, 0, 2))); cg = ADD(cg, MUL(ce, wasm_i64x2_shuffle(s0, s1_, 1, 3))); cb = ADD(cb, MUL(ce, wasm_i64x2_shuffle(s2, s3, 0, 2))); }
         cr = show(wasm_f32x4_sqrt(MIN(one, cr))); cg = show(wasm_f32x4_sqrt(MIN(one, cg))); cb = show(wasm_f32x4_sqrt(MIN(one, cb)));
         V mm = MAX(cr, MAX(cg, cb)), w = MIN(one, MAX(K_(.35f), MUL(mm, K_(1 / .30f)))); w = MUL(ADD(K_(.4067f), MUL(w, SUB(K_(.8423f), MUL(w, K_(.249f))))), K_(1.16f)); /* 和 post.py 一致：提亮暗部、略加饱和 */
