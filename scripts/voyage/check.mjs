@@ -231,6 +231,21 @@ const paper = async () => {
   await Promise.all([[1440, 900], [820, 1180], [390, 844]].map(async ([w, h]) => { const v = await open({ viewport: { width: w, height: h }, reducedMotion: 'reduce' }); for (const d of [D.first, add(D.first, 1), add(D.first, 8), '2027-02-13', '2027-02-20', '2027-07-21']) { await v.p.goto('about:blank'); await v.p.clock.setFixedTime(new Date(`${d}T04:00:00Z`)); await v.p.goto(B.url + '/daily/', { waitUntil: 'load' }); await v.p.waitForFunction((x) => document.querySelector('.np')?.dataset.day === x && document.querySelector('.np').dataset.live, d, { timeout: 8000 }).catch(() => bads.push(`${w} ${d} 没换`)); const r = await v.p.evaluate(() => [document.documentElement.scrollWidth - window.innerWidth, [...document.querySelectorAll('.np p, .np td')].filter((e) => { const b = e.getBoundingClientRect(); return b.right > window.innerWidth || (e.textContent.length > 12 && !e.querySelector('b') && b.width < 120) || (e.querySelector(':scope > span') && e.textContent.length > 4 && e.querySelector(':scope > span').getBoundingClientRect().width < 60); }).length]); if (r[0] > 0 || r[1]) bads.push(`${w} ${d} ${r.join()}`); if (await v.p.evaluate(() => { const b = document.querySelector('#scroll-top-button').getBoundingClientRect(), n = document.querySelector('.np').getBoundingClientRect(); return b.width && b.left < n.right; })) bads.push(`${w} ${d} 回顶部按钮压在报纸上`); } if (v.errors.length) bads.push(v.errors.join()); await v.x.close(); })); ok('日报：六种日子在三种屏幕上排版正常', !bads.length, bads.join('；'));
 };
 // ---- 降级：没有脚本、没有画布时，底图仍是星球
+// 网速慢时连点：文字不能被星球图挤在后面，停在上一页（2026-12-25 线上出过，1 Mbps 时等了 15 秒以上）；网页一直取不到就退回普通跳转
+const slow = async () => {
+  const crawl = async () => {
+    const { p, x, errors } = await open(); await p.goto(B.url + '/about/', { waitUntil: 'load' }); await p.waitForFunction(() => window.AwayVoyage); await p.evaluate(() => { window.stay = 1; window.AwayVoyage.pinned = true; }); await p.waitForTimeout(2500);
+    const s = await x.newCDPSession(p); await s.send('Network.enable'); await s.send('Network.emulateNetworkConditions', { offline: false, latency: 600, downloadThroughput: 128 * 1024, uploadThroughput: 64 * 1024 });
+    const to = async (u, title) => { const t = Date.now(); await p.evaluate((v) => window.AwayVoyage.go(v), u); return p.waitForFunction((w) => document.title.includes(w), title, { timeout: 20000 }).then(() => Date.now() - t, () => 99999); };
+    await p.evaluate(() => window.AwayVoyage.go('/archives/')); await p.waitForTimeout(700); const a = await to('/tags/', '标签'); await p.evaluate(() => window.AwayVoyage.go('/categories/')); await p.waitForTimeout(700); const b = await to('/2023/01/23/' + encodeURIComponent('电影票根博物馆') + '/', '电影票根');
+    ok(`网速慢时连点，文字也跟得上（栏目 ${a} 毫秒，文章 ${b} 毫秒）`, a < 2500 && b < 5000 && await p.evaluate(() => window.stay === 1) && !errors.length, errors.join()); await x.close();
+  };
+  const stuck = async () => {
+    const { p, x } = await open(); await x.route('**/tags/', (r) => (r.request().isNavigationRequest() ? r.continue() : null)); await p.goto(B.url + '/', { waitUntil: 'load' }); await p.waitForFunction(() => window.AwayVoyage); await p.waitForTimeout(600); await p.evaluate(() => { window.stay = 1; window.AwayVoyage.go('/tags/'); });
+    ok('网页一直取不到时退回普通跳转', await p.waitForFunction(() => window.stay !== 1 && window.location.pathname === '/tags/' && document.title.includes('标签'), null, { timeout: 15000 }).then(() => true, () => false)); await x.close();
+  };
+  await Promise.all([crawl(), stuck()]);
+};
 const degrade = async () => {
   const n = await open({ javaScriptEnabled: false }); await n.p.goto(B.url + '/tags/', { waitUntil: 'load' });
   const c = await open(); await c.p.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; }); await c.p.goto(B.url + '/tags/', { waitUntil: 'load' }); await c.p.waitForTimeout(600);
@@ -259,7 +274,7 @@ const living = async () => {
   const v = await w.p.evaluate(() => { const c = document.querySelector('canvas'), d = c.getContext('2d').getImageData(c.width * .55, c.height * .1, c.width * .4, c.height * .5).data; let a = 0; for (let i = 0; i < d.length; i += 4) a += d[i] + d[i + 1] + d[i + 2]; return [window.AwayVoyage.state().here, window.AwayVoyage.state().live.length, a / d.length * 4 / 3]; });
   ok('没有后台线程时用静态图，照样能飞', v[0] === 'jupiter' && !v[1] && v[2] > 22 && !w.errors.length, JSON.stringify(v) + w.errors.join()); await w.x.close();
 };
-const only = process.env.ONLY && process.env.ONLY.split(','), jobs = { compare, navigate, degrade, radio, tickets, journey, journeyElse, planets, paper };
+const only = process.env.ONLY && process.env.ONLY.split(','), jobs = { compare, navigate, slow, degrade, radio, tickets, journey, journeyElse, planets, paper };
 await Promise.all(Object.keys(jobs).filter((k) => !only || only.includes(k)).map((k) => jobs[k]())); if (!only || only.includes('living')) await living(); // 实时渲染吃 CPU，放在最后单独跑
 await browser.close(); A.s.close(); B.s.close(); rmSync(old, { recursive: true, force: true });
 console.log(bad ? `\n${bad} 项没通过` : '\n全部通过'); process.exit(bad ? 1 : 0);

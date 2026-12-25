@@ -69,18 +69,33 @@
   }
 
   // ---------------------------------------------------------------- 素材：用到才下载
-  var images = {};
-  function load(src) {
+  /*
+   * 排队下，最多同时三张；这一程要用的先下，备用小图（spare）最后下。正在取网页时（held）先不开始新的：
+   * 网速慢时十几张图一起下，会把几 KB 的网页挤到后面，菜单已经切过去，文字却还停在上一页。
+   */
+  var images = {}, queue = [], pulling = 0, held = false, round = 1;
+  function pump() {
+    while (!held && pulling < 3 && queue.length) {
+      var k = 0; queue.forEach(function (q, j) { if (q.rank > queue[k].rank) { k = j; } });
+      pulling += 1; queue.splice(k, 1)[0].go();
+    }
+  }
+  function load(src, spare) {
+    var rank = spare ? 0 : round;
+    queue.forEach(function (q) { if (q.src === src) { q.rank = Math.max(q.rank, rank); } });
     if (!images[src]) {
       images[src] = new Promise(function (ok) {
-        var im = new Image();
-        im.onload = function () {
-          var done = function () { images[src].img = im; ok(im); };
-          if (im.decode) { im.decode().then(done, done); } else { done(); }
-        };
-        im.onerror = function () { delete images[src]; ok(null); };
-        im.src = src;
+        queue.push({ src: src, rank: rank, go: function () {
+          var im = new Image();
+          im.onload = function () {
+            var done = function () { images[src].img = im; ok(im); };
+            pulling -= 1; pump(); if (im.decode) { im.decode().then(done, done); } else { done(); }
+          };
+          im.onerror = function () { pulling -= 1; pump(); delete images[src]; ok(null); };
+          im.src = src;
+        } });
       });
+      pump();
     }
     return images[src];
   }
@@ -283,8 +298,8 @@
     var key = id + (big ? '' : '-s'), o = orbs[key]; if (o || !alive || tier > 2) { return o; }
     hire(); if (!crew.length) { return null; } o = orbs[key] = { id: id, key: key, big: big, w: null, ready: false, busy: false, bmp: null, r: 0, cap: 0, at: 0 };
     info = info || window.fetch(DIR + 'globe.json').then(function (r) { return r.json(); }).then(function (j) { info.data = j; return j; });
-    info.then(function (j) {
-      if (orbs[key] !== o || id !== 'ring' && !(j[id] && j[id].h)) { o.dead = true; return; } var x = big ? '' : '-s', url = new URL(dirOf(id), window.location.href).href + id, h = j[id] && j[id].h, d = h ? h[1] - h[0] : 0, mate = orbs[id + (big ? '-s' : '')];
+    Promise.all([info, fetchStar(trip ? trip.to : SKY[here])]).then(function (got2) { // 眼前要用的静态图先到，再下大得多的实时贴面
+      var j = got2[0]; if (orbs[key] !== o || id !== 'ring' && !(j[id] && j[id].h)) { o.dead = true; return; } var x = big ? '' : '-s', url = new URL(dirOf(id), window.location.href).href + id, h = j[id] && j[id].h, d = h ? h[1] - h[0] : 0, mate = orbs[id + (big ? '-s' : '')];
       o.w = mate && mate.w || crew.slice().sort(function (a, b) { return a.load - b.load; })[0]; o.w.load += 1; if (id === 'ring') { o.w.postMessage({ op: 'load', id: key, ring: 1, c: url + '-c.webp' }); return; }
       o.w.postMessage({ op: 'load', id: key, ra: j[id].ra, cyan: j[id].cy, glow: j[id].glow, N: big ? 1024 : 512, thr: d > .02 ? Math.round(.012 / d * 255) : 255, c: url + '-c' + x + '.webp', g: url + '-g' + x + '.webp' });
     }).catch(function () { o.dead = true; }); return o;
@@ -810,7 +825,7 @@
     t.to = star; t.berth = coming; t.dir = to > from ? 1 : -1; t.time = star.song && t.from.song ? 2.5 : Math.min(3.4, 3.0 + .07 * (hi - lo)); t.ready = false;
     t.via = STARS.slice(lo + 1, hi); if (to < from) { t.via.reverse(); }
     if (t.via.length > 3) { t.via = [0, 1, 2].map(function (k) { return t.via[Math.floor((k + .5) * t.via.length / 3)]; }); } // 隔得远时只露三颗，挤在一起反而看不清
-    fetchStar(star).then(function () { if (t.aim === id) { t.ready = true; } });
+    round += 1; fetchStar(star).then(function () { if (t.aim === id) { t.ready = true; } });
     trimOrbs(keepers([t.from, star, SKY[here]].concat(t.via))); if (star !== t.from) { faceUp(star, clock + t.time); } wake(star, false); if (!thrifty) { t.via.forEach(function (v) { load(poster(v.id)); if (rich) { wake(v, false); } }); } wake(star, true);
   }
   function sailTo(to) {
@@ -984,11 +999,13 @@
     loading = target.href; clearTimeout(noteT);
     if (window.jQuery) { window.jQuery('#modalSearch').modal && window.jQuery('#modalSearch').modal('hide'); window.jQuery('#navbarSupportedContent').collapse && window.jQuery('#navbarSupportedContent').collapse('hide'); window.jQuery('#navbar').removeClass('navbar-col-show'); window.jQuery('.animated-icon').removeClass('open'); }
     if ((to >= 0 || coming) && window.AwayCyber) { window.AwayCyber.mark(target.pathname); } // 顶栏高亮立刻跟上
-    var doc = getPage(target.href).then(function (html) {
+    held = true; var free = function () { if (id === visit) { held = false; pump(); } }, late = wait(8000).then(function () { throw new Error('too slow'); }); // 八秒还取不到，就退回普通跳转，不让人对着上一页干等
+    var doc = Promise.race([getPage(target.href), late]).then(function (html) {
       var d = new DOMParser().parseFromString(html, 'text/html');
       if (!d.querySelector('main') || !d.getElementById('banner')) { throw new Error('unexpected page'); }
       return Promise.all([d, addStyles(d)]);
     }).then(function (r) { return r[0]; });
+    doc.then(free, free);
     if (to >= 0) { sailTo(to); } else if (ride && away) { dock(); }
 
     doc.then(function (d) {
@@ -1059,7 +1076,10 @@
     fetchStar(SKY[here]).then(function () {
       dirty = true; window.requestAnimationFrame(tick); window.requestAnimationFrame(function () { root.classList.add('voyage-on'); });
       var idleRun = window.requestIdleCallback || function (f) { setTimeout(f, 400); };
-      idleRun(function () { settle(); loadShip().then(function () { dirty = true; if (!thrifty) { STARS.forEach(function (s) { partsOf(s.id).forEach(function (p) { load(thumb(p)); }); }); } }); }, { timeout: 2500 });
+      idleRun(function () {
+        settle(); var nav = net.saveData ? [] : Array.prototype.map.call(document.querySelectorAll('#navbar .nav-link[href^="/"]'), function (a) { return getPage(a.href).catch(function () { }); }); // 顶栏各页先取好（每页几 KB），点了马上就能换
+        Promise.all(nav).then(loadShip).then(function () { dirty = true; if (!thrifty) { STARS.forEach(function (s) { partsOf(s.id).forEach(function (p) { load(thumb(p), true); }); }); } });
+      }, { timeout: 2500 });
     });
     window.addEventListener('resize', function () { resize(); dirty = true; });
     if (reduceMQ.addEventListener) { reduceMQ.addEventListener('change', function () { settle(); dirty = true; }); }
