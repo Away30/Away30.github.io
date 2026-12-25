@@ -1,0 +1,265 @@
+// 检查星际航行背景有没有碰坏原站。用法：
+//   npm i --no-save playwright && node scripts/voyage/check.mjs [基准提交，默认是改版上线前的原站]
+//   只跑几组：ONLY=planets,paper node scripts/voyage/check.mjs（电台、日报这两组）
+// 1. HTML 文件和基准分支逐字节一致；2. 每个页面“站内飞过去”和“原站直接打开”内容一致；3. 导航、后退、连点、搜索、降级都正常。
+// 外网 CDN 不通时，把用到的库按文件名放进一个目录，用 VOYAGE_LIBS=目录 指过去。
+import { execFileSync } from 'node:child_process';
+import { createServer } from 'node:http';
+import { existsSync, readFileSync, mkdtempSync, statSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, basename, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..'), BASE = process.argv[2] || '26aa2e7', LIBS = process.env.VOYAGE_LIBS;
+const git = (...a) => execFileSync('git', ['-c', 'core.quotepath=off', ...a], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 });
+let bad = 0;
+const ok = (name, pass, detail = '') => { if (!pass) bad += 1; console.log(pass ? '  ok ' : 'FAIL ', name, pass ? '' : detail); };
+
+const old = mkdtempSync(join(tmpdir(), 'voyage-'));
+execFileSync('sh', ['-c', `git archive "$1" | tar x -C "$2"`, 'sh', BASE, old], { cwd: ROOT });
+const files = git('ls-tree', '-r', BASE, '--name-only').split('\n').filter(Boolean);
+const changed = files.filter((f) => !existsSync(join(ROOT, f)) || !readFileSync(join(ROOT, f)).equals(readFileSync(join(old, f))));
+ok('原站文件只改了样式和一个脚本', changed.every((f) => ['css/cyberpunk.css', 'js/cyberpunk.js'].includes(f)), changed.join(', '));
+
+const TYPE = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', json: 'application/json', webp: 'image/webp', jpg: 'image/jpeg', png: 'image/png', gif: 'image/gif', xml: 'application/xml', webm: 'video/webm', mp4: 'video/mp4' };
+const serve = (dir) => new Promise((done) => {
+  const s = createServer((q, r) => {
+    let f = join(dir, decodeURIComponent(q.url.split('?')[0])); if (existsSync(f) && statSync(f).isDirectory()) f = join(f, 'index.html');
+    if (!f.startsWith(dir) || !existsSync(f)) { r.writeHead(404); r.end(); return; }
+    const b = readFileSync(f), m = /bytes=(\d+)-(\d*)/.exec(q.headers.range || ''), h = { 'content-type': TYPE[f.split('.').pop().toLowerCase()] || 'application/octet-stream', 'accept-ranges': 'bytes' };
+    if (m) { const a = +m[1], z = m[2] ? +m[2] : b.length - 1; r.writeHead(206, { ...h, 'content-range': `bytes ${a}-${z}/${b.length}` }); r.end(b.subarray(a, z + 1)); } else { r.writeHead(200, h); r.end(b); }
+  }).listen(0, () => done({ s, url: `http://localhost:${s.address().port}` }));
+});
+const A = await serve(old), B = await serve(ROOT), browser = await chromium.launch();
+async function open(ctx = {}) {
+  const x = await browser.newContext({ viewport: { width: 1440, height: 810 }, colorScheme: 'dark', ...ctx }), errors = [];
+  await x.route((u) => u.hostname !== 'localhost', (r) => {
+    const n = basename(new URL(r.request().url()).pathname);
+    if (/hm\.baidu|busuanzi|utteranc|giscus/.test(r.request().url())) return r.abort(); // 不要把测试算进访问统计
+    if (!LIBS) return r.continue();
+    return existsSync(join(LIBS, n)) ? r.fulfill({ path: join(LIBS, n) }) : r.abort();
+  });
+  const p = await x.newPage(); p.on('pageerror', (e) => errors.push(e.message)); return { p, x, errors };
+}
+const idle = (p) => p.waitForFunction(() => window.AwayVoyage && !window.AwayVoyage.state().busy, null, { timeout: 15000 });
+
+// ---- 逐页对照
+const snap = () => {
+  const q = (s, r = document) => [...r.querySelectorAll(s)], m = document.querySelector('main'), c = m.cloneNode(true), b = document.querySelector('#banner').cloneNode(true), t = (e) => e.textContent.replace(/\s+/g, ''); // 栏目换装会把段落拆成一行一行，空白不参与比较
+  q('.ap-ticket', c).forEach((e) => e.append(e.querySelector('.ap-stamp'))); // “观于……”印在副券上，比较前放回那部电影的末尾
+  q('script,#comments,.copy-btn,.ap-ui', c).forEach((e) => e.remove()); q('.typed-cursor,.voyage-log,#subtitle', b).forEach((e) => e.remove());
+  return { 标题: document.title + document.querySelector('#subtitle').title, 正文: t(c), 标题区: t(b), 链接: q('a[href]', c).map((a) => a.getAttribute('href')).join(), 图片: q('img:not(.ap-film)', m).map((i) => i.getAttribute('src')).join(), 头部高度: document.querySelector('header').style.height, 元信息: q('meta[name=description],meta[property^="og:"],meta[property^="article:"]').map((e) => e.outerHTML).join(), 目录: q('.tocbot-link').length, 锚点: q('.anchorjs-link').length, 灯箱: q('main .fancybox').length, 复制按钮: q('.copy-btn').length, 顶栏高亮: q('.cyber-active').map(t).join(), 评论区: q('#comments').length };
+};
+const pages = files.filter((f) => /index\.html$/.test(f)).map((f) => encodeURI('/' + f.replace(/index\.html$/, '')));
+const compare = async () => { const diff = (await Promise.all([0, 1, 2].map(async (k) => {
+  const mine = pages.filter((_, i) => i % 3 === k), a = await open({ reducedMotion: 'reduce' }), b = await open({ reducedMotion: 'reduce' }), out = [];
+  await b.p.goto(B.url + (mine[0] === '/' ? '/tags/' : '/'), { waitUntil: 'load' }); await b.p.waitForFunction(() => window.AwayVoyage);
+  for (const u of mine) {
+    await a.p.goto(A.url + u, { waitUntil: 'load' }); await a.p.waitForTimeout(300); const x = await a.p.evaluate(snap);
+    await b.p.evaluate((v) => window.AwayVoyage.go(v), u); await b.p.waitForFunction((v) => window.location.pathname === v && !window.AwayVoyage.state().busy, u, { timeout: 15000 }); await b.p.waitForTimeout(300); const y = await b.p.evaluate(snap);
+    Object.keys(x).forEach((n) => { if (x[n] !== y[n] && !(u === '/links/' && n === '顶栏高亮')) out.push(`${decodeURI(u)} ${n}`); }); // 友链已从顶栏撤下，那一页没有高亮
+  }
+  if (b.errors.length) out.push(...b.errors); await a.x.close(); await b.x.close(); return out;
+}))).flat();
+ok(`${pages.length} 个页面内容与原站一致`, !diff.length, diff.join('\n      ')); };
+
+// ---- 导航
+const navigate = async () => {
+  const { p, errors, x } = await open(); await p.goto(B.url + '/', { waitUntil: 'load' }); await p.waitForFunction(() => window.AwayVoyage); await p.waitForTimeout(800); await p.evaluate(() => { window.stay = 1; window.AwayVoyage.pinned = true; }); // 几组检查同时跑，锁住画质免得被判成慢机器
+  const at = () => p.evaluate(() => `${window.location.pathname} ${window.AwayVoyage.state().here} ${document.querySelector('.cyber-active')?.innerText.trim()}`);
+  await p.click('#navbar .nav-link[href="/tags/"]'); await idle(p); ok('首页 → 标签', await at() === '/tags/ jupiter 标签', await at());
+  await p.click('#navbar .nav-link[href="/archives/"]'); await idle(p); ok('返航到归档', await at() === '/archives/ moon 归档', await at());
+  await p.goBack(); await p.waitForTimeout(100); await idle(p); ok('浏览器后退', await at() === '/tags/ jupiter 标签', await at());
+  await p.goForward(); await p.waitForTimeout(100); await idle(p); ok('浏览器前进', await at() === '/archives/ moon 归档', await at());
+  await p.evaluate(() => window.AwayVoyage.go('/links/')); await p.waitForTimeout(100); await idle(p); ok('友链不在顶栏了，旧地址照样打得开', await at() === '/links/ pluto undefined' && await p.locator('.link-title').count() > 0, await at());
+  await p.click('#navbar .nav-link[href="/board/"]'); await idle(p); ok('从最远的冥王星返航到留言板', await at() === '/board/ saturn 留言板', await at());
+  // 飞行时内容一直在前面：换字要快，之后到落地为止文字不能再消失
+  const seen = await p.evaluate(async () => {
+    const t0 = performance.now(); let blank = 0, swapped = 0, flying = 0, last = t0; window.AwayVoyage.go('/categories/');
+    while (window.AwayVoyage.state().busy) {
+      await new Promise((r) => requestAnimationFrame(r)); const now = performance.now(), e = document.querySelector('#board > *');
+      if (window.AwayVoyage.state().u !== null) flying += now - last;
+      if (!swapped && /笔记/.test(e.textContent) && !/共计/.test(e.textContent)) swapped = now - t0;
+      if (+getComputedStyle(e).opacity < 0.5 || +getComputedStyle(document.querySelector('main')).opacity < 0.5) blank += now - last;
+      last = now;
+    }
+    return { blank, swapped, flying };
+  });
+  ok(`飞行时内容一直可见（${Math.round(seen.swapped)} 毫秒换好，飞行 ${Math.round(seen.flying)} 毫秒）`, seen.swapped > 0 && seen.swapped < 900 && seen.blank < 450 && seen.flying > 1500, JSON.stringify(seen));
+  await p.evaluate((u) => { window.AwayVoyage.go(u); }, '/2023/01/23/' + encodeURIComponent('电影票根博物馆') + '/'); await p.waitForTimeout(300); await idle(p); await p.waitForTimeout(600); await p.evaluate(() => window.scrollTo({ top: 1500, behavior: 'instant' })); await p.waitForTimeout(60); // 刚滚完马上点，位置也要记住
+  await p.click('#navbar .nav-link[href="/categories/"]'); await p.waitForTimeout(300); await idle(p); await p.goBack(); await p.waitForTimeout(300); await idle(p); await p.waitForTimeout(600); const back = await p.evaluate(() => Math.round(window.scrollY)); ok('后退回到上次读到的位置', Math.abs(back - 1500) < 60, back);
+  for (const h of ['/categories/', '/tags/', '/']) await p.click(`#navbar .nav-link[href="${h}"]`);
+  await p.waitForTimeout(200); await idle(p); await p.waitForTimeout(300); await idle(p); ok('连点只认最后一个', await at() === '/ earth 首页', await at());
+  await p.click('#search-btn a'); await p.waitForTimeout(700); await p.fill('#local-search-input', '电影'); await p.waitForTimeout(700); ok('站内搜索', await p.locator('.search-list-title').count() > 0);
+  await p.locator('.search-list-title').first().click(); await p.waitForTimeout(200); await idle(p); await p.waitForTimeout(600); ok('从搜索结果进文章，弹窗关闭', await p.evaluate(() => window.location.pathname.startsWith('/20') && !document.querySelector('.modal-backdrop')));
+  ok('全程没有整页刷新、没有报错', await p.evaluate(() => window.stay === 1) && !errors.length, errors.join()); await x.close();
+};
+// ---- 歌词集：深空电台
+const radio = async () => {
+  const path = '/2022/03/21/' + encodeURIComponent('歌词集（持续更新）') + '/', { p, errors, x } = await open({ viewport: { width: 1280, height: 800 } });
+  const at = () => p.evaluate(() => { const s = [...document.querySelectorAll('.ap-song')].filter((e) => !e.hasAttribute('hidden')); return `${s.length} ${s[0]?.querySelector('h3').id} ${document.querySelector('.ap-freq')?.textContent}`; });
+  const reach = async (name, want) => { for (let i = 0; i < 80 && await at() !== want; i += 1) await p.waitForTimeout(100); ok(`电台：${name}`, await at() === want, await at()); };
+  await p.goto(B.url + '/tags/', { waitUntil: 'load' }); await p.waitForFunction(() => window.AwayVoyage && window.AwayPages);
+  await p.evaluate((u) => window.AwayVoyage.go(u), path); await p.waitForSelector('.ap-radio'); await idle(p); await reach('飞到歌词集，停在第一首', '1 wtf 3.25');
+  await p.click('.ap-keys button:nth-child(3)'); await reach('下一首', '1 this-city 3.27');
+  await p.click('.ap-keys button:nth-child(1)'); await reach('上一首', '1 wtf 3.25'); await p.click('.ap-keys button:nth-child(1)'); await reach('再上一首绕到最后', '1 whataya-want-from-me 7.13');
+  const d = await p.locator('.ap-dial').boundingBox(), y = d.y + 60, c = d.x + d.width / 2; await p.mouse.move(c, y); await p.mouse.down(); await p.mouse.move(c + 260, y, { steps: 12 }); await p.mouse.up(); await reach('拖动刻度', '1 come-and-get-your-love 5.5');
+  await p.click('.ap-k-all'); ok('电台：展开全部 18 首', (await at()).startsWith('18 '), await at());
+  await p.goto('about:blank'); await p.goto(`${B.url}${path}#stan`, { waitUntil: 'load' }); await p.waitForSelector('.ap-radio'); await reach('带锚点的旧链接直接到那首', '1 stan 6.10');
+  await p.evaluate(() => { window.AwayVoyage.go('/tags/'); }); await p.waitForTimeout(300); await idle(p); await p.evaluate((u) => { window.AwayVoyage.go(`${u}#sunrise`); }, path); await p.waitForSelector('.ap-radio'); await reach('从别的栏目飞到指定的歌', '1 sunrise 10.4'); await idle(p); await p.waitForTimeout(400);
+  const seen = await p.evaluate(() => [Math.round(document.querySelector('.ap-radio').getBoundingClientRect().top), document.querySelector('.tocbot-active-link')?.getAttribute('href')]); ok('电台：停在电台顶上，目录标着正在播的歌', seen[0] > 40 && seen[0] < 140 && seen[1] === '#sunrise', seen.join());
+  await p.evaluate(() => { window.AwayVoyage.go('/tags/'); }); await p.waitForTimeout(300); await idle(p); ok('电台：离开后收干净、没有报错', await p.evaluate(() => !document.querySelector('.ap-radio')) && !errors.length, errors.join());
+  await x.close(); const f = await open(); await f.x.route('**/css/pages.css', (r) => r.abort()); await f.p.goto(B.url + path, { waitUntil: 'load' }); await f.p.waitForTimeout(500); ok('电台：样式没加载到时保持原页面', await f.p.evaluate(() => !document.querySelector('.ap-radio') && document.querySelectorAll('.markdown-body > h3').length === 18)); await f.x.close();
+};
+// ---- 电影票根：一部电影一张票
+const tickets = async () => {
+  const path = '/2023/01/23/' + encodeURIComponent('电影票根博物馆') + '/', { p, errors, x } = await open({ viewport: { width: 1280, height: 800 } }), got = [];
+  p.on('request', (r) => { const u = decodeURIComponent(r.url()); if (u.startsWith(B.url) && /\.(jpe?g|png)$/i.test(u)) got.push(basename(u)); });
+  await p.goto(B.url + '/tags/', { waitUntil: 'load' }); await p.waitForFunction(() => window.AwayVoyage && window.AwayPages); got.length = 0;
+  await p.evaluate((u) => { window.AwayVoyage.go(`${u}#蜘蛛侠纵横宇宙`); }, path); await p.waitForSelector('.ap-ticket'); await p.waitForTimeout(300); await idle(p); await p.waitForTimeout(400);
+  const at = (k) => p.evaluate((i) => [Math.round(document.querySelectorAll('.ap-ticket')[i].getBoundingClientRect().top), decodeURIComponent(document.querySelector('.tocbot-active-link')?.getAttribute('href') || '')].join(), k);
+  ok('票根：5 部电影 5 张票，日期在副券上', await p.evaluate(() => [...document.querySelectorAll('.ap-stub .ap-stamp')].map((e) => e.textContent).join()) === '观于2023.1.22,观于2023.1.25,观于2023.5.5,观于2023.6.2,观于2023.8.31');
+  ok('票根：从别的栏目飞到指定的那张，目录跟着', await at(3) === '84,#蜘蛛侠纵横宇宙', await at(3));
+  await p.locator('.tocbot-link', { hasText: '满江红' }).click(); for (let i = 0; i < 40 && await at(1) !== '84,#满江红'; i += 1) await p.waitForTimeout(100); ok('票根：点目录停在那张票顶上', await at(1) === '84,#满江红', await at(1));
+  await p.evaluate(async () => { for (let y = 0; y < document.documentElement.scrollHeight; y += 500) { window.scrollTo({ top: y, behavior: 'instant' }); await new Promise((r) => setTimeout(r, 60)); } }); await p.waitForTimeout(300);
+  ok('票根：原照片不显示也不下载', !got.length && await p.evaluate(() => [...document.querySelectorAll('.ap-raw')].every((e) => !e.offsetHeight)), got.join());
+  const need = ['earth', 'river', 'galaxy', 'spider', 'atom'], miss = need.filter((n) => !existsSync(join(ROOT, 'img/film', `${n}.webp`)));
+  const shown = await p.evaluate(() => [...document.querySelectorAll('.ap-film')].filter((i) => i.naturalWidth > 0).length); ok(`票根：票面图显示 ${need.length - miss.length} 张${miss.length ? `（还缺 ${miss.join('、')}）` : ''}`, shown === need.length - miss.length, shown);
+  ok('票根：票面图没有单独合成一层（否则高清屏会糊）', await p.evaluate(() => [...document.querySelectorAll('.ap-film')].every((i) => { const s = getComputedStyle(i); return s.willChange === 'auto' && s.transform.startsWith('matrix('); })));
+  await p.evaluate(() => { window.AwayVoyage.go('/tags/'); }); await p.waitForTimeout(300); await idle(p); ok('票根：离开后收干净、没有报错', await p.evaluate(() => !document.querySelector('.ap-ticket')) && !errors.length, errors.join()); await x.close();
+};
+// ---- 航程：一把从建站画到今天的尺子
+const journey = async () => {
+  const { p, errors, x } = await open({ viewport: { width: 1440, height: 900 } });
+  await p.goto(B.url + '/', { waitUntil: 'load' }); await p.waitForFunction(() => window.AwayVoyage && window.AwayPages); await p.evaluate(() => { window.stay = 1; window.AwayVoyage.pinned = true; });
+  const nav = await p.evaluate(() => [...document.querySelectorAll('#navbar .navbar-nav > li > a')].map((a) => a.getAttribute('href')).join()); ok('航程：原来的七个栏目后面是电台、日报、航程，友链不在顶栏', nav === '/,/archives/,/categories/,/tags/,/board/,/talking/,/about/,/radio/,/daily/,/voyage/,javascript:;,javascript:;', nav);
+  const home = /(\d+) 天.*?([\d.]+) AU/.exec(await p.textContent('.voyage-log')); await p.click('.voyage-log a'); await p.waitForSelector('.hc-live'); await p.waitForFunction(() => window.AwayVoyage.state().p !== null, null, { timeout: 15000 }).catch(() => {}); await idle(p);
+  const here = await p.evaluate(() => `${window.location.pathname} ${document.querySelector('.cyber-active')?.innerText.trim()} ${window.AwayVoyage.state().p?.toFixed(1)}`); ok('航程：从首页那行航行纪念飞过去', here === '/voyage/ 航程 0.1', here);
+  // 清单是写死在页面里的，要和归档、电影票根对得上；以后加了新文章没写进来，这里会提醒
+  const list = await p.evaluate(async () => {
+    const get = (u) => fetch(u).then((r) => r.text()).then((t) => new DOMParser().parseFromString(t, 'text/html')), q = (d, s) => [...d.querySelectorAll(s)], [mine, arc] = await Promise.all([get('/voyage/'), get('/archives/')]);
+    const rows = q(mine, '.hc-list li').map((li) => ({ kind: li.querySelector('small').textContent, text: `${li.querySelector('time').textContent} ${li.querySelector('a').textContent}`, date: li.querySelector('time').getAttribute('datetime'), href: li.querySelector('a').getAttribute('href') }));
+    const posts = q(arc, '.list-group-item[href]').filter((a) => /^\/\d{4}\//.test(a.getAttribute('href'))).map((a) => `${a.getAttribute('href').slice(1, 11).replace(/\//g, '.')} ${a.querySelector('.archive-post-title').textContent.trim()}`), film = await get(rows.find((r) => r.kind === '电影').href.split('#')[0]);
+    const films = q(film, '.markdown-body h2').map((h) => { let n = h, t = ''; while ((n = n.nextElementSibling) && !/^H[12]$/.test(n.nodeName)) t += n.textContent; const m = /观于\s*(\d+)\.(\d+)\.(\d+)/.exec(t); return `${m[1]}.${m[2].padStart(2, 0)}.${m[3].padStart(2, 0)} ${h.textContent.trim()}`; });
+    const of = (k) => rows.filter((r) => r.kind === k).map((r) => r.text).sort().join('、');
+    return { n: rows.length, sorted: rows.every((r, i) => !i || rows[i - 1].date <= r.date), posts: of('文章') === posts.sort().join('、'), films: of('电影') === films.sort().join('、'), dates: rows.every((r) => r.text.startsWith(r.date.replace(/-/g, '.'))) };
+  });
+  ok(`航程：清单 ${list.n} 条，和归档、电影票根的标题日期一致`, list.sorted && list.posts && list.films && list.dates, JSON.stringify(list));
+  const order = await p.evaluate(() => { const r = [...document.querySelectorAll('.hc-list li')].map((li) => [li.offsetTop, li.querySelector('time').textContent]).sort((a, b) => a[0] - b[0]); return r.every((v, i) => !i || (v[1] >= r[i - 1][1] && v[0] - r[i - 1][0] > 50)); }); ok('航程：尺子上按日期排、不重叠', order);
+  const to = (name) => p.evaluate((n) => { const li = [...document.querySelectorAll('.hc-list li')].find((e) => e.children[1].textContent === n), b = li.getBoundingClientRect(), hud = document.querySelector('.hc-hud').getBoundingClientRect().height + 67; window.scrollTo({ top: b.top + b.height / 2 + window.scrollY - (hud + window.innerHeight) / 2, behavior: 'instant' }); }, name);
+  const at = () => p.evaluate(() => `${window.AwayVoyage.where().toFixed(1)} ${document.querySelector('.hc-cap b').textContent} ${document.querySelector('.hc-hud b').textContent} ${document.querySelector('.hc-list .hc-on')?.children[1].textContent}`);
+  const reach = async (name, want) => { for (let i = 0; i < 80 && await at() !== want; i += 1) await p.waitForTimeout(100); ok(`航程：${name}`, await at() === want, await at()); };
+  await to('木星'); await reach('读到木星，背景正好飞过木星', '3.0 木星 4.20 木星'); await to('火星'); await reach('往回滚就往回飞', '2.0 火星 0.52 火星');
+  // “飞到今天”：一路滚过去，天数和航程与首页一致；中途一动滚轮就停
+  await p.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' })); await p.waitForTimeout(400); await p.click('.hc-leap'); await p.waitForTimeout(1300); await p.mouse.move(700, 500); await p.mouse.wheel(0, 1); await p.waitForTimeout(200);
+  const y1 = await p.evaluate(() => window.scrollY); await p.waitForTimeout(500); const y2 = await p.evaluate(() => window.scrollY); ok('航程：自动飞行时动一下滚轮就停', y1 > 0 && Math.abs(y2 - y1) < 3, `${y1} ${y2}`);
+  await p.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' })); await p.waitForTimeout(400); await p.click('.hc-leap'); await p.waitForFunction(() => document.querySelector('.hc-now.hc-on'), null, { timeout: 15000 }); await idle(p);
+  const now = await p.evaluate(() => ({ au: document.querySelector('.hc-hud b').textContent, days: document.querySelector('.hc-now small').textContent, km: +document.querySelector('.hc-hud em').textContent.replace(/\D/g, ''), next: document.querySelector('.hc-next')?.innerText.replace(/\s+/g, ' ') })), km = (Date.now() - new Date(2022, 0, 19)) / 1000 * 17;
+  ok(`航程：今天 ${now.days}、${now.au} AU，和首页一致`, now.au === home[2] && now.days === `第 ${home[1]} 天` && Math.abs(now.km - km) < 200, JSON.stringify([now, home.slice(1), km]));
+  // 点条目再后退，回到刚才读到的地方
+  await to('《银河护卫队3》'); await p.waitForTimeout(300); await idle(p); const was = [await p.evaluate(() => Math.round(window.scrollY)), await at()]; await p.click('.hc-list .hc-on a'); await p.waitForSelector('.ap-ticket'); await p.waitForTimeout(300); await idle(p); await p.waitForTimeout(300);
+  ok('航程：点电影停在那张票上', await p.evaluate(() => { const t = document.querySelectorAll('.ap-ticket')[2].getBoundingClientRect().top; return t > 40 && t < 140; }));
+  await p.goBack(); await p.waitForSelector('.hc-live'); await p.waitForTimeout(400); await idle(p); await p.waitForTimeout(500); const back = [await p.evaluate(() => Math.round(window.scrollY)), await at()]; ok('航程：后退回到刚才读到的地方', Math.abs(back[0] - was[0]) < 60 && back[1] === was[1], JSON.stringify([was, back]));
+  await p.click('#navbar .nav-link[href="/tags/"]'); await p.waitForTimeout(200); await idle(p); await p.waitForTimeout(300);
+  ok('航程：离开后收干净，没有整页刷新、没有报错', await p.evaluate(() => window.stay === 1 && !document.querySelector('.hc') && !document.documentElement.classList.contains('at-voyage') && window.AwayVoyage.state().p === null && window.AwayVoyage.state().here === 'jupiter') && !errors.length, errors.join()); await x.close();
+};
+// ---- 航程的另外几种情况：手机、窄窗口、没有脚本、减少动态、没有画布、时钟不准、归档里多了新文章
+const journeyElse = async () => {
+  const m = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }); await m.p.goto(B.url + '/voyage/', { waitUntil: 'load' }); await m.p.waitForSelector('.hc-live'); await m.p.evaluate(() => { window.AwayVoyage.pinned = true; window.scrollTo({ top: 1500, behavior: 'instant' }); }); await m.p.waitForTimeout(500); await idle(m.p);
+  const port = await m.p.evaluate(() => { const c = getComputedStyle(document.getElementById('voyage')), hud = document.querySelector('.hc-hud').getBoundingClientRect(), cap = document.querySelector('.hc-cap').getBoundingClientRect(), win = parseFloat(document.documentElement.style.getPropertyValue('--hc-win')); return { z: c.zIndex, clip: c.clipPath !== 'none', wide: document.documentElement.scrollWidth - window.innerWidth, hud: hud.top > 60 && hud.bottom < win, cap: cap.bottom < win && cap.top > hud.bottom, cut: [...document.querySelectorAll('.hc-list li > :nth-child(2)')].filter((e) => e.scrollWidth > e.clientWidth + 1).length }; });
+  ok('航程：手机上半屏是舷窗，读数和星名都在里面', port.z === '4' && port.clip && !port.wide && port.hud && port.cap && !port.cut, JSON.stringify(port)); await m.x.close();
+  const w = await open({ viewport: { width: 992, height: 700 } }), bars = []; for (const u of ['/voyage/', '/tags/']) { await w.p.goto(B.url + u, { waitUntil: 'load' }); await w.p.waitForTimeout(500); bars.push(await w.p.evaluate(() => { const r = [...document.querySelectorAll('#navbar .navbar-nav > li > a')].map((a) => a.getBoundingClientRect()), b = document.querySelector('.navbar-brand').getBoundingClientRect(); return r.length === 12 && r.every((q) => q.right < 992 && q.left > b.right && q.height < 50); })); }
+  ok('航程：窄窗口的顶栏放得下', bars.every(Boolean), bars.join()); await w.x.close();
+  const n = await open({ javaScriptEnabled: false }); await n.p.goto(B.url + '/voyage/', { waitUntil: 'load' }); await n.p.waitForTimeout(100); ok('航程：没有脚本也看得到清单', await n.p.locator('.hc-list a').count() >= 16 && await n.p.locator('.hc-list a').first().isVisible() && await n.p.evaluate(() => getComputedStyle(document.querySelector('.hc-list')).opacity === '1')); await n.x.close();
+  const r = await open({ reducedMotion: 'reduce' }); await r.p.goto(B.url + '/voyage/', { waitUntil: 'load' }); await r.p.waitForSelector('.hc-live'); await r.p.waitForTimeout(300); await r.p.click('.hc-leap'); await r.p.waitForTimeout(400); await idle(r.p); await r.p.waitForTimeout(400);
+  const calm = await r.p.evaluate(() => [window.AwayVoyage.state().p, window.AwayVoyage.state().here, window.AwayVoyage.stars[window.AwayVoyage.nearest(window.AwayVoyage.stats(Date.now()).p)].id, !!document.querySelector('.hc-now.hc-on')]); ok('航程：减少动态时不飞，只换成眼前那颗星', calm[0] === null && calm[1] === calm[2] && calm[3], calm.join()); await r.x.close();
+  const z = await open({ viewport: { width: 390, height: 844 } }); await z.p.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; }); await z.p.goto(B.url + '/voyage/', { waitUntil: 'load' }); await z.p.waitForSelector('.hc-live'); await z.p.evaluate(() => window.scrollTo({ top: 1500, behavior: 'instant' })); await z.p.waitForFunction(() => +document.querySelector('.hc-hud b').textContent > 1, null, { timeout: 5000 }).catch(() => {});
+  ok('航程：没有画布时不开舷窗，读数不和清单叠在一起', await z.p.evaluate(() => getComputedStyle(document.querySelector('.hc-hud')).backgroundImage !== 'none' && !document.querySelector('.hc-cap').offsetHeight && +document.querySelector('.hc-hud b').textContent > 1) && !z.errors.length, z.errors.join()); await z.x.close();
+  const o = await open(); await o.p.clock.install({ time: new Date('2021-12-01T12:00:00') }); for (const u of ['/', '/voyage/']) { await o.p.goto(B.url + u, { waitUntil: 'load' }); await o.p.waitForTimeout(700); } ok('航程：设备时间早于建站日也不报错', await o.p.evaluate(() => document.documentElement.classList.contains('voyage-on') && !!document.querySelector('.hc-live')) && !o.errors.length, o.errors.join()); await o.x.close();
+  const f = await open(); await f.x.route('**/archives/', async (q) => { const a = await q.fetch(); await q.fulfill({ response: a, body: (await a.text()).replace(/<a href="\/20/, (s) => `<a href="/2026/06/01/new-post/" class="list-group-item"><time>06-01</time><div class="archive-post-title">刚写的文章</div></a>${s}`) }); });
+  await f.p.goto(B.url + '/voyage/', { waitUntil: 'load' }); await f.p.waitForTimeout(900); const added = await f.p.evaluate(() => { const li = [...document.querySelectorAll('.hc-list li')], i = li.findIndex((e) => /刚写的文章/.test(e.textContent)); return i > 0 ? `${li[i - 1].querySelector('time').textContent} ${li[i].querySelector('time').textContent} ${li[i].querySelector('small').textContent}` : ''; }); ok('航程：归档里有新文章时自动补进来', added === '2026.04.30 2026.06.01 文章', added); await f.x.close();
+};
+// ---- 星球电台和深空日报（数据在 scripts/radio，页面由 build.py 生成）。试听用一段 3 秒的静音代替，不去外网取
+const wav = (() => { const n = 8000 * 3, b = Buffer.alloc(44 + n, 128); b.write('RIFF', 0); b.writeUInt32LE(36 + n, 4); b.write('WAVEfmt ', 8); [16, 65537, 8000, 8000].forEach((v, i) => b.writeUInt32LE(v, 16 + i * 4)); b.writeUInt32LE(524289, 32); b.write('data', 36); b.writeUInt32LE(n, 40); return b; })();
+const planets = async () => {
+  const songs = JSON.parse(readFileSync(join(ROOT, 'scripts/radio/songs.json'), 'utf8')), daily = JSON.parse(readFileSync(join(ROOT, 'scripts/radio/daily.json'), 'utf8')), today = daily.issues[daily.first], other = songs.find((s) => s.preview && s.id !== today.song), mute = songs.find((s) => !s.preview);
+  const need = songs.flatMap((s) => [`${s.id}.webp`, `${s.id}-s.webp`, `${s.id}-c-s.webp`, `${s.id}-g-s.webp`, `${s.id}-near.webp`]).filter((n) => !existsSync(join(ROOT, 'img/radio', n))); ok(`电台：${songs.length} 首歌的星球贴图齐全`, !need.length, need.join('、'));
+  const sound = (t) => t.x.route('**/*.m4a', (r) => r.fulfill({ body: wav, contentType: 'audio/wav' })), at = (p) => p.evaluate(() => `${window.location.pathname}${window.location.hash} ${window.AwayVoyage.state().here} ${document.querySelector('.ra-on h2')?.textContent}`);
+  const t = await open({ viewport: { width: 1440, height: 900 } }), { p, errors, x } = t; await sound(t); await p.clock.setFixedTime(new Date(`${daily.first}T04:00:00Z`)); // 固定在创刊那天，结果才不会一天一个样
+  await p.goto(B.url + '/', { waitUntil: 'load' }); await p.waitForFunction(() => window.AwayVoyage && window.AwayRadio); await p.evaluate(() => { window.stay = 1; window.AwayVoyage.pinned = true; });
+  const name = (id) => songs.find((s) => s.id === id).title, want = (id) => `/radio/#${id} ${id} ${name(id)}`, playing = () => p.waitForFunction(() => document.querySelector('.ra-c.ra-play') && !/^0:00/.test(document.querySelector('.ra-c b').textContent), null, { timeout: 8000 }).then(() => true, () => false);
+  await p.click('#navbar .nav-link[href="/radio/"]'); await p.waitForSelector('.ra-live'); await idle(p); ok('电台：从首页飞过去，停在今天这首', await at(p) === want(today.song), await at(p));
+  // 歌词和感想是从原来那篇歌词集抄出来的，一个字都不能差（以后新加的歌不在原文里，不比）
+  const lost = await p.evaluate(async ([path, list]) => { const flat = (v) => v.replace(/\s+/g, ''), d = new DOMParser().parseFromString(await (await fetch(path)).text(), 'text/html'), all = flat(d.querySelector('.markdown-body').textContent), miss = []; list.forEach((s) => { [...s.lyrics.flat(), s.note].forEach((l) => { if (!all.includes(flat(l))) miss.push(`${s.id}：${l}`); }); }); return miss; }, ['/2022/03/21/' + encodeURIComponent('歌词集（持续更新）') + '/', songs.filter((s) => s.date < '2023-08-01')]); ok('电台：歌词和感想与原来的歌词集一字不差', !lost.length, lost.join('\n      '));
+  await p.click('.ra-c > button'); ok('电台：点一下就放', await playing()); await p.waitForFunction(() => !document.querySelector('.ra-play'), null, { timeout: 8000 }).catch(() => {}); ok('电台：放完停下，时间走到头', await p.evaluate(() => document.querySelector('.ra-c b').textContent) === '0:03 / 0:03');
+  await p.click('.ra-c > button'); await playing(); await p.click(`.ra-s button:nth-child(${[...songs].sort((a, b) => (a.date < b.date ? -1 : 1)).findIndex((s) => s.id === other.id) + 1})`); await p.waitForTimeout(200); await idle(p); ok('电台：放着的时候换歌，飞到那颗星球接着放', await at(p) === want(other.id) && await playing(), await at(p));
+  await p.click('#navbar .nav-link[href="/daily/"]'); await p.waitForSelector('.np-song a'); await p.waitForTimeout(200); await idle(p); ok('日报：头版是当天那一期，离开电台就停了', (await p.textContent('.np')).includes(today.title.replace(/\|/g, '')) && await p.evaluate(() => !document.querySelector('.ra') && window.location.pathname === '/daily/'));
+  await p.click('.np-song a'); await p.waitForSelector('.ra-live'); ok('日报：点播放键飞到电台直接放', await playing() && (await idle(p), await at(p)) === want(today.song), await at(p));
+  await p.goBack(); await p.waitForSelector('.np'); await p.waitForTimeout(200); await idle(p); await p.goBack(); await p.waitForSelector('.ra-live'); await p.waitForTimeout(200); await idle(p); ok('电台：后退回到刚才那首', await at(p) === want(other.id), await at(p));
+  ok('电台、日报：没有整页刷新、没有报错', await p.evaluate(() => window.stay === 1) && !errors.length, errors.join()); await x.close();
+  // 直接打开每一首：不被浏览器滚下去、不横向溢出，文字不压到底下那排星球
+  const bads = (await Promise.all([[1440, 900], [1280, 720], [1024, 768], [390, 844]].map(async ([w, h]) => { const v = await open({ viewport: { width: w, height: h }, reducedMotion: w === 1280 ? 'reduce' : 'no-preference' }), out = []; for (const s of songs) { await v.p.goto('about:blank'); await v.p.goto(`${B.url}/radio/#${s.id}`, { waitUntil: 'load' }); await v.p.waitForSelector('.ra-live'); await v.p.waitForTimeout(700); /* 浏览器会在加载完以后才按地址滚页面，要等一下 */ const r = await v.p.evaluate(() => { const li = document.querySelector('.ra-live li.ra-on'), b = li.getBoundingClientRect(); return [li.querySelector('h2').textContent, window.scrollY, document.documentElement.scrollWidth - window.innerWidth, Math.min(0, Math.round(document.querySelector('.ra-s').getBoundingClientRect().top - b.bottom))]; }); if (r[0] !== s.title || r[1] || r[2] > 0 || r[3]) out.push(`${w} ${s.id} ${r.join()}`); } await v.p.goto(B.url + '/daily/', { waitUntil: 'load' }); await v.p.waitForTimeout(500); const n = await v.p.evaluate(() => [window.scrollY, document.documentElement.scrollWidth - window.innerWidth, ...['.np', '.np h1'].map((q) => Math.round(document.querySelector(q).getBoundingClientRect().top - document.querySelector('#navbar').getBoundingClientRect().bottom))]); /* 大图要接着顶栏，不露缝；报头不能被顶栏压住 */ if (n[0] || n[1] > 0 || n[2] > 0 || n[2] < -4 || n[3] < 12 || n[3] > 60) out.push(`${w} 日报 ${n.join()}`); if (v.errors.length) out.push(v.errors.join()); await v.x.close(); return out; }))).flat(); ok(`电台、日报：${songs.length} 首歌和报纸在四种屏幕上直接打开都正常`, !bads.length, bads.join('\n      '));
+  // 试听取不到、本来就没有试听、没有脚本、没有画布
+  const f = await open({ reducedMotion: 'reduce' }); await f.x.route('**/*.m4a', (r) => r.abort()); await f.x.route('**/lookup?*', (r) => r.abort()); await f.p.goto(`${B.url}/radio/#${other.id}`, { waitUntil: 'load' }); await f.p.waitForSelector('.ra-live'); await f.p.click('.ra-c > button'); await f.p.waitForTimeout(600); ok('电台：试听取不到时说一声，链接还在', /没有加载出来/.test(await f.p.textContent('.ra-c small')) && await f.p.locator('.ra-c .ra-l a').count() > 0 && !f.errors.length, await f.p.textContent('.ra-c'));
+  if (mute) { await f.p.goto('about:blank'); await f.p.goto(`${B.url}/radio/#${mute.id}`, { waitUntil: 'load' }); await f.p.waitForSelector('.ra-live'); ok('电台：没有试听的歌不放播放键', !(await f.p.locator('.ra-c > button').isVisible()) && await f.p.locator('.ra-c .ra-l a').first().isVisible()); } await f.x.close();
+  const n = await open({ javaScriptEnabled: false }); await n.p.goto(B.url + '/radio/', { waitUntil: 'load' }); const list = await n.p.locator('.ra-list li h2').count(), seen = await n.p.locator('.ra-list li').last().isVisible(); await n.p.goto(B.url + '/daily/', { waitUntil: 'load' }); ok('电台、日报：没有脚本也能从头看到尾', list === songs.length && seen && await n.p.locator('.np-hero article p').count() > 1 && await n.p.locator('.np-sky svg').isVisible() && await n.p.locator('.np-next p').isVisible()); await n.x.close();
+  const z = await open(); await z.p.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; }); await z.p.goto(`${B.url}/radio/#${other.id}`, { waitUntil: 'load' }); await z.p.waitForSelector('.ra-live'); await z.p.waitForTimeout(400); ok('电台：没有画布时放静态星球', await z.p.evaluate((id) => { const i = document.querySelector('.ra-p'); return !!i && i.naturalWidth > 0 && i.src.endsWith(`/${id}.webp`); }, other.id) && !z.errors.length, z.errors.join()); await z.x.close();
+};
+// ---- 日报每天自己换：把“今天”拨到不同日子，看排版、翻往期、和电台对得上
+const REF = [['2026-12-25', 22, '月亮', 41.4, 89.1], ['2026-12-25', 22, '木星', 11.5, 81.6], ['2027-03-10', 18, '水星', -26.0, 271.4], ['2027-03-10', 18, '金星', -37.9, 274.9], ['2027-06-21', 29, '土星', 44.3, 116.9], ['2028-02-29', 22, '月亮', -5.5, 291.7], ['2028-02-29', 29, '火星', -22.2, 82.4], ['2029-11-05', 18, '太阳', -12.3, 259.2], ['2031-07-04', 22, '月亮', 28.5, 149.9], ['2031-07-04', 29, '木星', -18.0, 254.4]];
+const paper = async () => {
+  for (const f of ['js/sky.js', 'js/daily.js']) (0, eval)(readFileSync(join(ROOT, f), 'utf8')); const { issue, html, song } = globalThis.AwayDaily, add = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
+  const D = JSON.parse(/<script type="application\/json" class="np-data">(.*?)<\/script>/s.exec(readFileSync(join(ROOT, 'daily/index.html'), 'utf8'))[1]), src = (f) => JSON.parse(readFileSync(join(ROOT, 'scripts/radio', f), 'utf8')), S = src('songs.json'), J = src('daily.json');
+  ok('日报：页面里的资料和 scripts/radio 一致（改完资料要跑 build.py）', JSON.stringify([D.issues, D.tales, D.almanac, D.history, D.stars, D.lines]) === JSON.stringify([J.issues, J.tales, J.almanac, src('history.json'), src('stars.json').stars, src('stars.json').lines]) && S.every((s) => D.songs.some((d) => d.id === s.id && d.note === s.note && JSON.stringify(d.lyrics) === JSON.stringify(s.lyrics))) && D.songs.length === S.length);
+  const run = Array.from({ length: 1200 }, (_, i) => add(D.first, i)).map((d) => issue(D, d)), near = run.filter((r, i) => i && run.slice(Math.max(0, i - 10), i).some((q) => q.song.id === r.song.id && q.day !== r.song.date)) /* 新歌本来就连放两天 */.map((r) => r.day), blank = run.filter((r) => /undefined|NaN|null/.test(html(D, r.day, r.day)) || (r.tale ? r.tale.song !== r.song.id : D.tales.some((t) => t.song === r.song.id))).map((r) => r.day);
+  ok('日报：往后三年多每天都排得出来，老歌十天内不重复', !near.length && !blank.length && new Set(run.map((r) => r.song.id)).size === S.length, [...near, ...blank].slice(0, 5).join('、'));
+  const stale = run.filter((r) => { const age = (Date.parse(r.day) - Date.parse(r.song.date)) / 864e5; return age > 1 && r.song.note && html(D, r.day, r.day).includes(r.song.note); }).map((r) => r.day); ok('日报：以前写的感想不登在当天的报上', !stale.length, stale.slice(0, 5).join('、'));
+  // 对照值用 ephem 算的：北纬 35 度、东经 120 度，东八区几点，高度和方位
+  const far = REF.map(([d, h, n, alt, az]) => { const a = globalThis.AwaySky.look(n, Date.parse(`${d}T00:00:00Z`) + (h - 8) * 36e5, 120); return [n, d, Math.hypot(a[0] - alt, (((a[1] - az + 540) % 360) - 180) * Math.cos(alt * Math.PI / 180))]; }).filter((r) => r[2] > 0.4); ok('日报：星图上月亮和行星的位置是对的', !far.length, far.map((r) => r.join(' ')).join('；'));
+  const day = add(D.first, 40), more = structuredClone(D); more.songs.push({ ...D.songs[0], id: 'new', date: day }); const bare = html(more, day, day); more.tales.push({ ...D.tales[0], song: 'new', from: day }); const pick = (d) => issue(more, d).song.id;
+  ok('日报：发新歌的当天和第二天放新歌，头版是它的见闻（没稿子就放歌词和新写的感想），之前的往期不变', pick(day) === 'new' && pick(add(day, 1)) === 'new' && pick(add(day, 2)) !== 'new' && !bare.includes('星球见闻') && bare.includes(D.songs[0].note) && html(more, day, day).includes('星球见闻') && html(more, day, day).includes('/img/radio/new-near.webp') && run.slice(0, 40).every((r) => html(more, r.day, day) === html(D, r.day, day)));
+  const t = await open({ viewport: { width: 1440, height: 900 } }), { p, errors } = t, now = add(D.first, 3), seen = () => p.evaluate(() => `${document.querySelector('.np').dataset.day}${window.location.hash} ${window.scrollY} ${[...document.querySelectorAll('.np-more a')].map((a) => a.textContent)}`), live = (d) => p.waitForFunction((v) => document.querySelector('.np')?.dataset.live && document.querySelector('.np').dataset.day === v, d, { timeout: 15000 }).then(() => true, () => false), step = async (name, d, want) => ok(name, await live(d) && (await idle(p), await p.waitForTimeout(150), await seen()) === want, await seen());
+  await p.clock.setFixedTime(new Date(`${now}T04:00:00Z`)); await p.goto(B.url + '/daily/', { waitUntil: 'load' }); await step('日报：打开就是当天那一期', now, `${now} 0 上一期`); await p.evaluate(() => { window.stay = 1; });
+  await p.click('.np-more a'); const d2 = add(now, -1); await step('日报：翻到上一期，回到页首', d2, `${d2}#${d2} 0 上一期,下一期`); await p.click('.np-more a'); await live(add(now, -2)); await p.click('.np-more a'); await step('日报：创刊那期没有上一期', D.first, `${D.first}#${D.first} 0 下一期`);
+  await p.click('#navbar .nav-link[href="/radio/"]'); await p.waitForSelector('.ra-live'); await p.waitForTimeout(200); await idle(p); ok('电台：默认停在当天日报头版那首', await p.evaluate(() => window.location.hash.slice(1)) === issue(D, now).song.id && song(D.songs, Object.fromEntries(Object.entries(D.issues).map(([k, v]) => [k, v.song])), D.first, now).id === issue(D, now).song.id);
+  await p.goBack(); await step('日报：从电台后退，还是刚才翻到的那期', D.first, `${D.first}#${D.first} 0 下一期`); await p.goBack(); await live(add(D.first, 1)); await p.click('#navbar .nav-link[href="/daily/"]'); await step('日报：点栏目名回到当天', now, `${now} 0 上一期`); const d1 = add(D.first, 1); await p.goBack(); await step('日报：再后退，回到往期', d1, `${d1}#${d1} 0 上一期,下一期`);
+  ok('日报：翻期没有整页刷新、没有报错', await p.evaluate(() => window.stay === 1) && !errors.length, errors.join()); const bads = [];
+  await p.goto('about:blank'); await p.goto(`${B.url}/daily/#2031-01-01`, { waitUntil: 'load' }); await live(now); if (!(await seen()).startsWith(now)) bads.push('还没到的日子没有退回当天'); await t.x.close();
+  // 有历史、没历史、过了天王星之后，几种内容多少不一的日子，在不同屏幕上都不横向溢出、不挤成一条
+  await Promise.all([[1440, 900], [820, 1180], [390, 844]].map(async ([w, h]) => { const v = await open({ viewport: { width: w, height: h }, reducedMotion: 'reduce' }); for (const d of [D.first, add(D.first, 1), add(D.first, 8), '2027-02-13', '2027-02-20', '2027-07-21']) { await v.p.goto('about:blank'); await v.p.clock.setFixedTime(new Date(`${d}T04:00:00Z`)); await v.p.goto(B.url + '/daily/', { waitUntil: 'load' }); await v.p.waitForFunction((x) => document.querySelector('.np')?.dataset.day === x && document.querySelector('.np').dataset.live, d, { timeout: 8000 }).catch(() => bads.push(`${w} ${d} 没换`)); const r = await v.p.evaluate(() => [document.documentElement.scrollWidth - window.innerWidth, [...document.querySelectorAll('.np p, .np td')].filter((e) => { const b = e.getBoundingClientRect(); return b.right > window.innerWidth || (e.textContent.length > 12 && !e.querySelector('b') && b.width < 120) || (e.querySelector(':scope > span') && e.textContent.length > 4 && e.querySelector(':scope > span').getBoundingClientRect().width < 60); }).length]); if (r[0] > 0 || r[1]) bads.push(`${w} ${d} ${r.join()}`); if (await v.p.evaluate(() => { const b = document.querySelector('#scroll-top-button').getBoundingClientRect(), n = document.querySelector('.np').getBoundingClientRect(); return b.width && b.left < n.right; })) bads.push(`${w} ${d} 回顶部按钮压在报纸上`); } if (v.errors.length) bads.push(v.errors.join()); await v.x.close(); })); ok('日报：六种日子在三种屏幕上排版正常', !bads.length, bads.join('；'));
+};
+// ---- 降级：没有脚本、没有画布时，底图仍是星球
+const degrade = async () => {
+  const n = await open({ javaScriptEnabled: false }); await n.p.goto(B.url + '/tags/', { waitUntil: 'load' });
+  const c = await open(); await c.p.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; }); await c.p.goto(B.url + '/tags/', { waitUntil: 'load' }); await c.p.waitForTimeout(600);
+  ok('没有画布也能跳转、有静态星球', /jupiter/.test(await c.p.evaluate(() => getComputedStyle(document.documentElement).backgroundImage)) && await (async () => { await c.p.click('#navbar .nav-link[href="/archives/"]'); await c.p.waitForURL('**/archives/'); await idle(c.p); return /moon/.test(await c.p.evaluate(() => getComputedStyle(document.documentElement).backgroundImage)); })());
+  const stars = await c.p.evaluate(() => window.AwayVoyage.stars.map((s) => [s.id, s.path])), miss = [];
+  for (const [id, path] of stars) {
+    await c.p.goto(B.url + path, { waitUntil: 'load' }); if (!(await c.p.evaluate(() => getComputedStyle(document.documentElement).backgroundImage)).includes(`/${id}.webp`)) miss.push(`${path} 的底图不是 ${id}`);
+    miss.push(...await c.p.evaluate((n) => Promise.all(['.webp', '-s.webp', '-c.webp', '-c-s.webp', '-g.webp', '-g-s.webp'].map((e) => fetch(`/img/voyage/${n}${e}`, { method: 'HEAD' }).then((r) => (r.ok ? '' : `缺 ${n}${e}`)))).then((v) => v.filter(Boolean)), id));
+  }
+  ok(`${stars.length} 个栏目各有自己的星球，静态图和实时贴面齐全`, stars.length === 8 && !miss.length, miss.join('、'));
+  // 量右上角星球所在区域的平均亮度：纯底色约 10，有星球时明显更亮
+  const q = await open(), png = (await n.p.screenshot({ clip: { x: 800, y: 90, width: 560, height: 220 } })).toString('base64');
+  const lum = await q.p.evaluate(async (d) => { const i = new Image(); i.src = `data:image/png;base64,${d}`; await i.decode(); const k = document.createElement('canvas'); k.width = 56; k.height = 22; const g = k.getContext('2d'); g.drawImage(i, 0, 0, 56, 22); const v = g.getImageData(0, 0, 56, 22).data; let t = 0; for (let j = 0; j < v.length; j += 4) t += (v[j] + v[j + 1] + v[j + 2]) / 3; return t / (v.length / 4); }, png);
+  ok('关掉脚本仍能看到星球', lum > 22, `平均亮度 ${lum.toFixed(1)}`);
+  for (const t of [n, c, q]) await t.x.close();
+};
+// ---- 实时星球：每一页都换上了后台线程算的那颗，而且真的在转；没有后台线程时退回静态图，照样能飞
+const living = async () => {
+  const stars = [['earth', '/'], ['moon', '/archives/'], ['mars', '/categories/'], ['jupiter', '/tags/'], ['saturn', '/board/'], ['uranus', '/talking/'], ['neptune', '/about/'], ['pluto', '/links/']], miss = [];
+  await Promise.all([0, 1].map(async (k) => { const t = await open(); for (const [id, path] of stars.filter((_, i) => i % 2 === k)) {
+    await t.p.goto(B.url + path, { waitUntil: 'load' }); const on = await t.p.waitForFunction((n) => window.AwayVoyage && window.AwayVoyage.state().live.includes(n), id, { timeout: 20000 }).catch(() => null); if (!on) { miss.push(`${id} 没有换成实时星球`); continue; }
+    const count = () => t.p.evaluate((n) => window.AwayVoyage.state().orbs.filter((o) => o[0].replace(/-s$/, '') === n).reduce((a, o) => a + o[4], 0), id), a = await count(); await t.p.waitForTimeout(1500); if (await count() - a < 3) miss.push(`${id} 停着不动`); }
+    if (t.errors.length) miss.push(t.errors.join()); await t.x.close(); }));
+  ok('八颗星球都是实时算的，停靠时一直在转', !miss.length, miss.join('、'));
+  const w = await open(); await w.p.addInitScript(() => { window.Worker = undefined; }); await w.p.goto(B.url + '/', { waitUntil: 'load' }); await w.p.waitForTimeout(800); await w.p.evaluate(() => window.AwayVoyage.go('/tags/')); await w.p.waitForTimeout(400); await idle(w.p); await w.p.waitForTimeout(500);
+  const v = await w.p.evaluate(() => { const c = document.querySelector('canvas'), d = c.getContext('2d').getImageData(c.width * .55, c.height * .1, c.width * .4, c.height * .5).data; let a = 0; for (let i = 0; i < d.length; i += 4) a += d[i] + d[i + 1] + d[i + 2]; return [window.AwayVoyage.state().here, window.AwayVoyage.state().live.length, a / d.length * 4 / 3]; });
+  ok('没有后台线程时用静态图，照样能飞', v[0] === 'jupiter' && !v[1] && v[2] > 22 && !w.errors.length, JSON.stringify(v) + w.errors.join()); await w.x.close();
+};
+const only = process.env.ONLY && process.env.ONLY.split(','), jobs = { compare, navigate, degrade, radio, tickets, journey, journeyElse, planets, paper };
+await Promise.all(Object.keys(jobs).filter((k) => !only || only.includes(k)).map((k) => jobs[k]())); if (!only || only.includes('living')) await living(); // 实时渲染吃 CPU，放在最后单独跑
+await browser.close(); A.s.close(); B.s.close(); rmSync(old, { recursive: true, force: true });
+console.log(bad ? `\n${bad} 项没通过` : '\n全部通过'); process.exit(bad ? 1 : 0);

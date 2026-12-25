@@ -1,0 +1,85 @@
+---
+import Shell from '../components/Shell.astro';
+import Route from '../components/Route.astro';
+import Log from '../components/Log.astro';
+import Diagram from '../components/Diagram.astro';
+import posts from '../data/posts.json';
+import { site, OLD, hrefOf } from '../data/site';
+import { dayOf, flownAU } from '../lib/voyage';
+
+const list = posts.map((p) => ({ ...p, au: flownAU(dayOf(new Date(p.date.replace(' ', 'T')).getTime())), href: hrefOf(p.url) }));
+const promise = posts[0];
+---
+<Shell title={site.title} path="/" accent="#ff9a4d" scene="home" name="地球">
+  <header class="stage home">
+    <div class="words">
+      <h1>{site.headline}</h1>
+      <p>{site.description}</p>
+      <a class="down" href="#posts">{posts.length} 篇文章</a>
+    </div>
+    <div class="side">
+      <p class="memo" aria-live="polite" hidden></p>
+      <Log />
+    </div>
+    <template id="promise">“或许三年后，或许十年后，这里一片荒芜，也有可能繁花似锦” <a href={hrefOf(promise.url)}>《{promise.title}》</a></template>
+    <script is:inline type="application/json" id="when" set:html={JSON.stringify(list.map((p) => ({ t: p.title, d: p.date, h: p.href }))).replace(/</g, '\\u003c')} />
+    <Route drive />
+  </header>
+  <main id="main">
+    <ol class="posts" id="posts">
+      {list.map((p) => (
+        <li>
+          <article>
+            <a class="art" href={p.href} tabindex="-1" aria-hidden="true"><Diagram url={p.url} /></a>
+            <div class="body">
+              <h2><a href={p.href}>{p.title}</a></h2>
+              <p class="excerpt">{p.excerpt}</p>
+            </div>
+            <div class="meta">
+              <p>{p.pinned && <span class="pin">置顶</span>}<time datetime={p.date}>{p.date.slice(0, 10)}</time></p>
+              <p>写于 {p.au.toFixed(p.au < 1 ? 2 : 1)} 天文单位外</p>
+              <p><a href={`/categories/#${p.category}`}>{p.category}</a></p>
+              <p class="tags">{p.tags.map((t) => <a href={`${OLD}/tags/${t}/`}>{t}</a>)}</p>
+            </div>
+          </article>
+        </li>
+      ))}
+    </ol>
+  </main>
+</Shell>
+
+<style>
+  .words { max-width: 62rem; }
+  h1 { font: 400 clamp(54px, min(8.6vw, 16vh), 150px)/.92 var(--ui); letter-spacing: -.035em; max-width: 5em; margin-left: -.05em; }
+  .words p { margin-top: clamp(16px, 1.8vw, 26px); font: 400 clamp(18px, 1.6vw, 22px)/1.6 var(--hand); max-width: 24em; text-shadow: 0 0 14px #05090c; }
+  .down { display: inline-block; margin-top: 14px; padding: 8px 0; font-size: 17px; color: var(--accent); text-decoration: underline; text-underline-offset: 7px; text-decoration-thickness: 1px; }
+  .down::after { content: ' ↓'; }
+  .side { max-width: 34em; }
+  .memo { margin-bottom: 14px; text-align: right; font: 400 19px/1.6 var(--hand); text-shadow: 0 0 12px #05090c, 0 0 4px #05090c; }
+  .memo :global(a) { color: var(--accent); white-space: nowrap; }
+
+  main { padding: clamp(40px, 7vw, 110px) var(--gutter) 0; }
+  .posts { max-width: 1320px; margin-inline: auto; scroll-margin-top: 24px; }
+  li + li article { border-top: 1px solid var(--line); }
+  article {
+    display: grid;
+    grid-template-columns: clamp(130px, 17vw, 230px) minmax(0, 1fr) 176px;
+    gap: clamp(24px, 4.5vw, 72px);
+    align-items: center;
+    padding-block: clamp(30px, 3.6vw, 54px);
+  }
+  .art { display: block; color: var(--soft); transition: color .3s; }
+  .art :global(svg) { display: block; width: 100%; font-family: var(--ui); }
+  article:hover .art { color: var(--accent); }
+  h2 { font-size: clamp(28px, 3.2vw, 46px); line-height: 1.2; }
+  .excerpt { margin-top: 14px; color: var(--soft); max-width: 40em; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .meta { font-size: 15px; line-height: 1.9; color: var(--soft); font-variant-numeric: tabular-nums; }
+  .meta a:hover { color: var(--accent); }
+  .pin { margin-right: 10px; color: var(--accent); }
+  .tags { display: flex; flex-wrap: wrap; gap: 0 14px; color: var(--faint); }
+  @media (max-width: 860px) {
+    .memo { text-align: left; margin-bottom: 6px; font-size: 16px; }
+    article { grid-template-columns: 96px minmax(0, 1fr); gap: 14px 20px; align-items: start; }
+    .meta { grid-column: 2; display: flex; flex-wrap: wrap; gap: 0 14px; }
+  }
+</style>

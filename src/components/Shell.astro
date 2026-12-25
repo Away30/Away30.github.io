@@ -1,0 +1,24 @@
+---
+// 太空页面的外壳：画布和左上角站名一直留着，切换页面时只替换 #view。
+import Head from './Head.astro';
+import Foot from './Foot.astro';
+import { site } from '../data/site';
+interface Props { title: string; description?: string; path: string; accent: string; scene: string; station?: string; name: string; au?: number; draft?: boolean }
+const { title, description, path, accent, scene, station, name, au, draft } = Astro.props;
+---
+<!doctype html>
+<html lang="zh-CN">
+  <head><Head {title} {description} {path} {draft} /></head>
+  <body>
+    <a class="skip" href="#main">跳到正文</a>
+    <canvas id="space" data-base="/space/" aria-hidden="true"></canvas>
+    <div id="veil" aria-hidden="true"></div>
+    <a class="brand" href="/">{site.name}</a>
+    <div id="view" data-scene={scene} data-id={station} data-name={name} data-au={au} style={`--accent:${accent}`}>
+      <slot />
+      <Foot />
+    </div>
+    <div id="hud" aria-live="polite" hidden><p class="to"></p><p class="left"></p><p class="skipit">点任意处跳过</p></div>
+    <script>import '../scripts/app';</script>
+  </body>
+</html>

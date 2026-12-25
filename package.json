@@ -1,0 +1,18 @@
+{
+  "name": "away-space",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "fonts": "node scripts/subset-fonts.mjs",
+    "dev": "npm run fonts && astro dev",
+    "build": "npm run fonts && astro build",
+    "preview": "astro preview",
+    "verify": "node scripts/verify-text.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/jost": "^5.3.1",
+    "astro": "^7.5.3",
+    "lxgw-wenkai-webfont": "^1.7.0",
+    "subset-font": "^2.10.0"
+  }
+}
