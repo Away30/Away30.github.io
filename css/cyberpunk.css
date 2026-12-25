@@ -1205,6 +1205,20 @@ html.voyage-flying:not([data-user-color-scheme='light']) #board {
   }
 }
 
+/* 标签、归档、分类、talking、关于由 js/columns.js 重新排版：等它的时候先不露出原来的样子，4 秒还没来就照样显示。没开脚本时不受影响 */
+@media (scripting: enabled) {
+  html:not(.co-off, .co-live):has(#subtitle:is([title^="归档"], [title^="分类"], [title^="标签"], [title="talking"], [title="我是谁？"])) :is(#banner .full-bg-img, #board, .scroll-down-bar) {
+    visibility: hidden;
+    animation: co-show 0s 4s forwards;
+  }
+}
+
+@keyframes co-show {
+  to {
+    visibility: visible;
+  }
+}
+
 @media print {
   html {
     background: none !important;
