@@ -4,7 +4,7 @@
   songs.json    每首歌一条：id、date、title、artist、lyrics（[[英文, 中文], …]，只有中文就写 [[中文]]）、note（感想）；preview（苹果 30 秒试听）、apple、netease 没有就不写。
   daily.json    first：创刊日。issues：指定某一天怎么排，{日期: {song, title, body, history, good, bad}}，平时不用写。
                 stories：agy 给某首歌写的头版稿，{歌的 id: [{from, title, body}]}；没有稿子的歌，头版就用歌词和博主的感想。
-                tales：星球见闻 [{song, from, kind, title, body}]，每天登一篇新的；almanac：黄历 [{from, good, bad}]。from 是从哪天起可以用，写加进来的那天。
+                tales：星球见闻 [{song, from, title, body}]，一颗星球一篇小报道，轮到那首歌上头版时登；almanac：黄历 [{from, good, bad}]。from 是从哪天起可以用，写加进来的那天。
   history.json  历史上的今天，{月-日: {year, text}}，一年一轮；有照片再写 image、alt、credit。
   标题里的 | 是允许换行的地方，不会显示出来。
 页面外壳取自 voyage/index.html。需要 node。

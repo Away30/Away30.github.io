@@ -2,7 +2,7 @@
  * 深空日报：网页按当天的日期自己排版，不用每天生成，也不用每天提交。
  * 数据写在页面里（scripts/radio/build.py 放进去的 .np-data）；build.py 也用这个文件排一份静态的，给没有脚本的人看。
  * 每天放哪首歌：dated 指定了就用指定的；博主这天或前一天发了新歌就放新歌；都没有就从老歌里挑最久没放的。
- * 头版文字：有 agy 写的稿子用稿子，没有就用那首歌的歌词和博主自己的感想。见闻每天换一篇，没登过的先登。
+ * 头版文字：有 agy 写的稿子用稿子，没有就用那首歌的歌词和博主自己的感想。星球见闻：一天只讲一颗，就是头版这颗；没有稿子就不放。
  * 只看“到那天为止”已有的内容，所以翻回往期，看到的还是当时那一期。
  */
 (function (root, make) { root.AwayDaily = make(); if (typeof document === 'object' && document.querySelector('.np') && root.AwayPages) { root.AwayPages.run(); } }(typeof self === 'object' ? self : globalThis, function () {
@@ -41,8 +41,8 @@
   function issue(D, day) {
     var fixed = D.issues[day], dated = {}, at = num(day); Object.keys(D.issues).forEach(function (k) { dated[k] = D.issues[k].song; });
     var p = song(D.songs, dated, D.first, day), s = D.songs.filter(function (x) { return x.id === p.id; })[0], own = ready(s.stories, day), from = function (x) { return num(x.from); };
-    var t = rota(D.tales, num(D.first) - 2, at, from).out.slice(-3).reverse().filter(function (k, i, all) { return k >= 0 && all.indexOf(k) === i; }).map(function (k) { return D.tales[k]; }), al = D.almanac.length ? D.almanac[rota(D.almanac, num(D.first), at, from).out.pop()] : null;
-    return { day: day, n: at - BORN, song: s, story: fixed || (own.length ? own[(p.hits - 1) % own.length] : null), named: !fixed, line: s.lyrics[(p.hits - 1) % s.lyrics.length] || [s.title], tales: t, luck: fixed && fixed.good ? fixed : al, history: (fixed && fixed.history) || D.history[day.slice(5)], next: NEXT.filter(function (x) { return x[1] > (at - BORN) * STEP; })[0] };
+    var told = ready(D.tales, day).filter(function (x) { return x.song === p.id; }), al = D.almanac.length ? D.almanac[rota(D.almanac, num(D.first), at, from).out.pop()] : null;
+    return { day: day, n: at - BORN, song: s, story: fixed || (own.length ? own[(p.hits - 1) % own.length] : null), named: !fixed, line: s.lyrics[(p.hits - 1) % s.lyrics.length] || [s.title], tale: told.length ? told[(p.hits - 1) % told.length] : null, luck: fixed && fixed.good ? fixed : al, history: (fixed && fixed.history) || D.history[day.slice(5)], next: NEXT.filter(function (x) { return x[1] > (at - BORN) * STEP; })[0] };
   }
   function planet(D, id, alt) { var s = D.songs.filter(function (x) { return x.id === id; })[0]; return '<img src="/img/radio/' + id + '.webp" alt="' + esc(alt) + '" width="900" height="900"' + (s.ring ? ' class="np-ring"' : '') + '>'; }
 
@@ -57,9 +57,7 @@
     }
     var head = I.story ? '<h2>' + phrases(I.story.title) + '</h2>\n' + paras(I.story.body) : '<h2' + (I.line.length > 1 ? ' lang="en"' : '') + '>' + esc(I.line[0]) + '</h2>\n' + (I.line.length > 1 ? '<p class="np-z">' + esc(I.line[1]) + '</p>\n' : '') + (s.note ? '<p>' + esc(s.note) + '</p>\n' : '') + '<p class="np-c">写于 ' + dot(s.date) + '</p>';
     var nav = !now ? '' : (num(day) > num(D.first) ? '<a href="#' + str(num(day) - 1) + '">上一期</a>' : '') + (num(day) < num(now) ? '<a href="#' + str(num(day) + 1) + '">下一期</a>' : '');
-    return '<div class="np-m">\n<p>第 ' + I.n + ' 期<br>' + p[0] + ' 年 ' + p[1] + ' 月 ' + p[2] + ' 日 星期' + '日一二三四五六'[(num(day) + 4) % 7] + '</p>\n<h1>深空日报</h1>\n<p>发自 ' + au.toFixed(2) + ' AU 外<br>信号走了 ' + Math.floor(lag / 60) + ' 小时 ' + Math.floor(lag % 60) + ' 分</p>\n</div>\n<div class="np-g">\n<div>\n<div class="np-ph">' + planet(D, s.id, s.title + ' 的星球') + '<a class="np-listen" href="/radio/#' + s.id + '">' + (s.play ? PLAY + (now && day < now ? '听这首' : '听今天这首') : '去这颗星球') + '</a></div>\n' + (I.named ? '<span class="np-k np-w">' + esc(s.title) + ' · ' + esc(s.artist) + '</span>\n' : '') + head + '\n</div>\n<div>' + side.join('\n') + '</div>\n</div>\n<div class="np-s"><h4>星球见闻</h4><span>纯属虚构</span></div>\n<div class="np-3">\n' + I.tales.map(function (t) {
-      var name = D.songs.filter(function (x) { return x.id === t.song; })[0].title; return '<article>\n<div class="np-ph">' + planet(D, t.song, '').replace('<img ', '<img loading="lazy" ') + '</div>\n<span class="np-k">' + esc(name) + ' · ' + esc(t.kind) + '</span>\n<h3>' + phrases(t.title) + '</h3>\n' + paras(t.body) + '\n</article>';
-    }).join('\n') + '\n</div>' + (nav ? '\n<p class="np-more">' + nav + '</p>' : '');
+    return '<div class="np-m">\n<p>第 ' + I.n + ' 期<br>' + p[0] + ' 年 ' + p[1] + ' 月 ' + p[2] + ' 日 星期' + '日一二三四五六'[(num(day) + 4) % 7] + '</p>\n<h1>深空日报</h1>\n<p>发自 ' + au.toFixed(2) + ' AU 外<br>信号走了 ' + Math.floor(lag / 60) + ' 小时 ' + Math.floor(lag % 60) + ' 分</p>\n</div>\n<div class="np-g">\n<div>\n<div class="np-ph">' + planet(D, s.id, s.title + ' 的星球') + '<a class="np-listen" href="/radio/#' + s.id + '">' + (s.play ? PLAY + (now && day < now ? '听这首' : '听今天这首') : '去这颗星球') + '</a></div>\n' + (I.named ? '<span class="np-k np-w">' + esc(s.title) + ' · ' + esc(s.artist) + '</span>\n' : '') + head + '\n</div>\n<div>' + side.join('\n') + '</div>\n</div>' + (I.tale ? '\n<section class="np-1">\n<div class="np-s"><h4>星球见闻</h4><span>纯属虚构</span></div>\n<div class="np-near"><img loading="lazy" src="/img/radio/' + s.id + '-near.webp" alt="从近处看' + esc(s.title) + ' 的星球" width="1120" height="900"></div>\n<div>\n<h3>' + phrases(I.tale.title) + '</h3>\n' + paras(I.tale.body) + '\n</div>\n</section>' : '') + (nav ? '\n<p class="np-more">' + nav + '</p>' : '');
   }
 
   function run(alive) {

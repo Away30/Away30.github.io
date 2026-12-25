@@ -7,7 +7,7 @@
 import sys, os, json, fcntl, tempfile
 import numpy as np
 from PIL import Image
-HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, '../../img/radio'); N = 512
+HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, '../../img/radio'); N = 512; NEAR = False  # near.py 走近看时设成 True：坑沿和风眼正中画得更细
 
 # ---- 噪声：都在三维空间里取样，所以两极和接缝没有拉伸
 def hsh(ix, iy, iz, s):
@@ -36,7 +36,7 @@ def craters(p, s, scale):
             for c in (-1, 0, 1):
                 j = i + np.array([a, b, c]); o = np.stack([hsh(j[..., 0], j[..., 1], j[..., 2], s + t) for t in range(3)], -1)
                 rad = .12 + .36 * hsh(j[..., 0], j[..., 1], j[..., 2], s + 7) ** 2; d = np.linalg.norm(q - (j + o), axis=-1) / rad
-                best += (np.where(d < 1, -.75 * (1 - d ** 2) + .12, 0) + .38 * np.exp(-((d - 1.02) / .15) ** 2)) * rad * 1.6
+                best += (np.where(d < 1, -.75 * (1 - d ** 2) + .12, .12 * sm(1.14, 1, d) if NEAR else 0) + .38 * np.exp(-((d - 1.02) / .15) ** 2)) * rad * 1.6
     return best
 def rgb(c): return [int(c[1 + 2 * k:3 + 2 * k], 16) / 255 for k in range(3)]
 def ramp(t, stops): xs = [a for a, _ in stops]; cs = [rgb(c) for _, c in stops]; return np.stack([np.interp(np.clip(t, 0, 1), xs, [c[k] for c in cs]) for k in range(3)], -1)
@@ -56,8 +56,8 @@ def surface(c, d):
         lat = Q[..., 1] + .16 * (fbm(Q * np.array([1.2, 4, 1.2]), s, 5) - .5) + .10 * warp[..., 0]
         t = .62 * (.5 + .5 * np.sin(lat * c.get('bands', 11) + 3 * fbm(Q * np.array([.6, 7, .6]), s + 3, 4))) + .38 * fbm(Q * np.array([2.2, 11, 2.2]) + warp * 2.2, s + 9, 6)
         for la, lo, r in c.get('storm', []):
-            x = np.arctan2(d[..., 0], -d[..., 1]) - lo; x = (x + np.pi) % (2 * np.pi) - np.pi; y = np.arcsin(np.clip(d[..., 2], -1, 1)) - la; e = np.hypot(x / 1.7, y) / r; an = np.arctan2(y, x / 1.7); w = np.exp(-e ** 3)
-            t = t * (1 - w) + w * (.80 - .22 * np.exp(-((e - .72) / .16) ** 2) + .30 * (fbm(np.stack([e * 3.2, np.cos(an + e * 2.4) * 1.2, np.sin(an + e * 2.4) * 1.2], -1), s + 60, 4) - .5))
+            x = np.arctan2(d[..., 0], -d[..., 1]) - lo; x = (x + np.pi) % (2 * np.pi) - np.pi; y = np.arcsin(np.clip(d[..., 2], -1, 1)) - la; e = np.hypot(x / 1.7, y) / r; an = np.arctan2(y, x / 1.7); w = np.exp(-e ** 3); calm = sm(.02, .34, e) if NEAR else 1
+            t = t * (1 - w) + w * (.80 - .22 * np.exp(-((e - .72) / .16) ** 2) + .30 * (fbm(np.stack([e * 3.2, np.cos(an + e * 2.4) * 1.2, np.sin(an + e * 2.4) * 1.2], -1), s + 60, 4) - .5) * calm)
         col = ramp(t, c['pal']); h = t * .02
     elif k == 'ocean':
         sea = c.get('sea', .53); e = fbm(Q * 1.7 + warp * 1.3, s, 7); land = sm(sea, sea + .02, e); col = mix(ramp(sm(.3, sea, e), c['water']), ramp(e, c['pal']), land); h = np.where(land > 0, (e - sea) * .42, 0); geo = .18

@@ -47,7 +47,7 @@ def check(n, songs, spec):
     P.setdefault('seed', max(c['seed'] for c in spec) + 13); return s, {'id': n['id'], **{k: P[k] for k in sorted(P, key=lambda k: (k not in ('kind', 'seed'), k != 'kind'))}}
 
 def clean(i):
-    for x in ('.webp', '-s.webp', '-c-s.webp', '-g-s.webp', '-h.webp'):
+    for x in ('.webp', '-s.webp', '-c-s.webp', '-g-s.webp', '-h.webp', '-near.webp'):
         if os.path.exists(os.path.join(IMG, i + x)): os.remove(os.path.join(IMG, i + x))
     p = os.path.join(IMG, 'planets.json'); J = load(p); J.pop(i, None); open(p, 'w', encoding='utf8').write('{\n' + ',\n'.join(json.dumps(k) + ':' + json.dumps(v, separators=(',', ':')) for k, v in J.items()) + '\n}\n')
 
@@ -55,9 +55,9 @@ def add(path):
     songs, spec = load(SONGS), load(SPEC); s, c = check(load(path), songs, spec); env = dict(os.environ)
     if not env.get('NODE_PATH') and shutil.which('npm'): env['NODE_PATH'] = subprocess.run(['npm', 'root', '-g'], capture_output=True, text=True).stdout.strip()
     save(songs + [s], spec + [c])
-    try: run(sys.executable, os.path.join(HERE, 'planet.py'), s['id']); run('node', os.path.join(HERE, 'poster.mjs'), s['id'], env=env); run(sys.executable, os.path.join(HERE, 'build.py'))
+    try: run(sys.executable, os.path.join(HERE, 'planet.py'), s['id']); run('node', os.path.join(HERE, 'poster.mjs'), s['id'], env=env); run(sys.executable, os.path.join(HERE, 'near.py'), s['id']); run(sys.executable, os.path.join(HERE, 'build.py'))
     except (subprocess.CalledProcessError, OSError) as x: save(songs, spec); clean(s['id']); sys.exit(f'中途出错，已经退回原样：{x}')
-    print(f"加好了：{s['title']}，{s['date']}。先看 img/radio/{s['id']}.webp，不满意就 drop 掉，改配方再加。")
+    print(f"加好了：{s['title']}，{s['date']}。先看 img/radio/{s['id']}.webp 和 {s['id']}-near.webp（近景），不满意就 drop 掉，改配方再加。")
 
 def drop(i):
     songs, spec, D = load(SONGS), load(SPEC), load(os.path.join(HERE, 'daily.json')); i in {s['id'] for s in songs} or sys.exit(f'没有 {i} 这首'); i in {t['song'] for t in D['tales'] + list(D['issues'].values())} | set(D['stories']) and sys.exit(f'daily.json 里有 {i} 的稿子，先处理稿子')
