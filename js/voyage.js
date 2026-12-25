@@ -267,6 +267,7 @@
     if (crew.length || !alive) { return; }
     try { for (var k = 0; k < (small || cores < 4 ? 1 : 2); k += 1) { var w = new Worker('/js/globe.js'); w.load = 0; w.onmessage = heard; w.onerror = function () { alive = false; }; crew.push(w); } } catch (e) { alive = false; }
   }
+  function hush(on) { crew.forEach(function (w) { w.postMessage({ op: 'hold', on: on }); }); } // 刚起飞、网页正在换内容时，后台先不解码贴面
   function heard(e) {
     var m = e.data, o = orbs[m.ready || m.id || m.fail]; if (m.fail) { if (m.fail === true) { alive = false; } else if (o) { o.dead = true; } return; } if (!o) { if (m.bmp) { m.bmp.close(); } return; }
     if (m.ready) { o.ready = true; o.since = clock; dirty = true; return; }
@@ -275,16 +276,16 @@
   }
   function orb(id, big) { // 取一份贴面；big：大份
     var key = id + (big ? '' : '-s'), o = orbs[key]; if (o || !alive || tier > 2) { return o; }
-    hire(); if (!crew.length) { return null; } o = orbs[key] = { id: id, key: key, big: big, w: null, ready: false, busy: false, bmp: null, r: 0, cap: 0, at: 0 };
+    hire(); if (!crew.length) { return null; } o = orbs[key] = { id: id, key: key, big: big, toil: id === 'ring' ? 2 : big ? 4 : 1, w: null, ready: false, busy: false, bmp: null, r: 0, cap: 0, at: 0 };
     info = info || window.fetch(DIR + 'globe.json').then(function (r) { return r.json(); }).then(function (j) { info.data = j; return j; });
     info.then(function (j) {
       if (orbs[key] !== o || id !== 'ring' && !(j[id] && j[id].h)) { o.dead = true; return; } var x = big ? '' : '-s', url = new URL(DIR, window.location.href).href + id, h = j[id] && j[id].h, d = h ? h[1] - h[0] : 0, mate = orbs[id + (big ? '-s' : '')];
-      o.w = mate && mate.w || crew.slice().sort(function (a, b) { return a.load - b.load; })[0]; o.w.load += 1; if (id === 'ring') { o.w.postMessage({ op: 'load', id: key, ring: 1, c: url + '-c.webp' }); return; }
+      o.w = mate && mate.w || crew.slice().sort(function (a, b) { return a.load - b.load; })[0]; o.w.load += o.toil; if (id === 'ring') { o.w.postMessage({ op: 'load', id: key, ring: 1, c: url + '-c.webp' }); return; }
       o.w.postMessage({ op: 'load', id: key, ra: j[id].ra, cyan: j[id].cy, N: big ? 1024 : 512, thr: d > .02 ? Math.round(.012 / d * 255) : 255, c: url + '-c' + x + '.webp', g: url + '-g' + x + '.webp' });
     }).catch(function () { o.dead = true; }); return o;
   }
   function trimOrbs(keep) { // 只留当前这颗和正要去的
-    Object.keys(orbs).forEach(function (k) { var o = orbs[k]; if (keep.indexOf(o.id) >= 0) { return; } if (o.w) { o.w.postMessage({ op: 'drop', id: k }); o.w.load -= 1; } if (o.bmp) { o.bmp.close(); } delete orbs[k]; });
+    Object.keys(orbs).forEach(function (k) { var o = orbs[k]; if (keep.indexOf(o.id) >= 0) { return; } if (o.w) { o.w.postMessage({ op: 'drop', id: k }); o.w.load -= o.toil; } if (o.bmp) { o.bmp.close(); } delete orbs[k]; });
   }
   function also(id) { return id === 'jupiter' ? ['jupiter', 'ice'] : [id]; }
   function wake(star, big) { if (net.saveData || reduceMQ.matches) { return; } partsOf(star.id).forEach(function (p) { also(p).forEach(function (id) { if (id === 'ring') { orb(id, true); } else { orb(id, false); if (big && rich && id !== 'ice') { orb(id, true); } } }); }); } // 开始准备一颗星
@@ -554,16 +555,27 @@
       ship(k % 2 ? 20 : 8, q[0] * W + far, q[1] * H - far * .10 + 2 * wob(clock * .3 + k * 5), q[2] * W / 1440, .25, al * .85 * smooth(0, .16, p) * smooth(1, .84, p));
     });
   }
-  // 首页的飞船停在标题下面：标题折成两行、小字被挤低时，船跟着往下让，不压在字上
-  var below = 0; // 船要避开的文字的下边缘（像素），0 = 不用避
+  /*
+   * 船不压字，也不躲进顶栏后面：
+   *   首页停在标题下面，标题折成两行、小字被挤低时，船跟着往下让；
+   *   竖屏的其他栏目停在标题右上方；标题折行把那行小字顶上来，或者屏幕矮、快碰到顶栏时，船缩小一点让到右上角（tuck 从 0 到 1）；
+   *   横屏很矮时（手机横着拿），船往下让开顶栏，同时缩小、靠右，离星球远一点。
+   */
+  var below = 0, bar = 67, tuck = 0, tuckTo = 0; // below：首页文字的下边缘（像素），0 = 不用避；bar：顶栏的高度
+  function topOf(e) { var y = 0; while (e) { y += e.offsetTop; e = e.offsetParent; } return y; }
   function textEdge() {
-    var e = document.querySelector('.voyage-log'), y = 0; if (!e) { below = 0; return; } if (W < H) { e = e.parentNode; } // 竖屏时左下那行小字也在船的位置上
-    y = e.offsetHeight; while (e) { y += e.offsetTop; e = e.offsetParent; } if (y !== below) { below = y; dirty = true; }
+    var head = document.querySelector('#banner .page-header'), log = head && head.querySelector('.voyage-log'), e = W < H ? head : log, nav = document.getElementById('navbar'), y = log ? topOf(e) + e.offsetHeight : 0; // 竖屏时左下那行小字也在船的位置上
+    var h = nav && nav.offsetHeight ? Math.min(nav.offsetHeight, 90) : bar, r = 1440 * .125 * W / 620 * .17, k = head && !log && W < H && (topOf(head) < H * .125 + r + 2 || H * .125 - r < h + 2) ? 1 : 0; // 手机上菜单展开时顶栏会变得很高，不算
+    if (y !== below || h !== bar || k !== tuckTo) { below = y; bar = h; tuckTo = k; dirty = true; } if (!craft) { tuck = tuckTo; }
   }
-  function parkOf(star) {
-    var p = PARK[star.id], u = W >= H ? W / 1440 : W / 620;
-    if (star.id === 'earth') { var w = (W >= H ? p[2] : .14) * u, y = Math.max(H * (W >= H ? p[1] : .405), Math.min(below ? below + 1440 * w * .17 + 12 : 0, H * .84)); return [W * (W >= H ? p[0] : .20), y, w]; }
-    return W >= H ? [p[0] * W, p[1] * H, p[2] * u] : [W * .81, H * .125, .125 * u];
+  function watchHead() { // 标题是逐字打出来的，折行以后要再量一次
+    var head = document.querySelector('#banner .page-header'); if (head && window.ResizeObserver) { new window.ResizeObserver(textEdge).observe(head); } else { textEdge(); }
+  }
+  function parkOf(star) { // 108：居中那行小字的一半宽，再加一点空隙
+    var p = PARK[star.id], u = W >= H ? W / 1440 : W / 620, w, y, k;
+    if (star.id === 'earth') { w = (W >= H ? p[2] : .14) * u; y = Math.max(H * (W >= H ? p[1] : .405), Math.min(below ? below + 1440 * w * .17 + 12 : 0, H * .84)); return [W * (W >= H ? p[0] : .20), y, w]; }
+    if (W >= H) { w = p[2] * u; y = p[1] * H; k = clamp((bar + 1440 * w * .17 + 6 - y) / 20, 0, 1); w *= 1 - .25 * k; return [mix(p[0] * W, W - 720 * w - 8, k), Math.max(y, bar + 1440 * w * .17 + 6), w]; }
+    w = mix(.125 * u, Math.min(.09 * u, (W / 2 - 108) / 1440), tuck); return [mix(W * .81, W - 720 * w - 6, tuck), mix(H * .125, bar + 1440 * w * .17 + 4, tuck), w];
   }
 
   // ---------------------------------------------------------------- 跃迁星线：一盒子真实位置的星，被镜头甩在身后
@@ -752,7 +764,7 @@
     if (document.hidden) { last = 0; return; }
     var dt = last ? (now - last) / 1000 : 0;
     // 待机 30 帧就够，读到页面深处再减半；飞行时跟满屏幕刷新率
-    var flying = trip || ride && (ride.dock || ride.v !== 0 || ride.goal !== ride.p) || restless() || brewing.length;
+    var flying = trip || ride && (ride.dock || ride.v !== 0 || ride.goal !== ride.p) || restless() || tuck !== tuckTo || brewing.length;
     if (!flying && last && dt < (tier > 1 || heading === null && window.pageYOffset > H * 1.3 ? .062 : .030)) { return; }
     last = now; var real = Math.min(dt, .25); dt = Math.min(dt, .1); // real：飞行按真实时间走，机器再慢也不会拖长
     var still = !trip && (tier > 2 || reduceMQ.matches);
@@ -764,6 +776,7 @@
     dirty = false;
     pace += ((trip || ride && ride.k > .1 ? 0 : 1) - pace) * (1 - Math.exp(-dt * (trip ? 8 : 2.2)));
     if (trip) { step(real); } else { calm = Math.min(1, calm + dt * .9); if (ride) { rideStep(dt); } }
+    if (tuck !== tuckTo) { tuck = still ? tuckTo : tuck + clamp(tuckTo - tuck, -dt * 1.4, dt * 1.4); }
     helm(trip ? real : dt, still); if (brewing.length) { brewing[0].step(trip ? (small ? 3 : 5) : 12); }
     var t0 = window.performance.now(); draw(); measure(real, window.performance.now() - t0, flying);
   }
@@ -791,7 +804,7 @@
     t.via = STARS.slice(lo + 1, hi); if (to < from) { t.via.reverse(); }
     if (t.via.length > 3) { t.via = [0, 1, 2].map(function (k) { return t.via[Math.floor((k + .5) * t.via.length / 3)]; }); } // 隔得远时只露三颗，挤在一起反而看不清
     fetchStar(star).then(function () { if (t.aim === id) { t.ready = true; } });
-    trimOrbs(keepers([t.from, star, STARS[here]].concat(t.via))); if (star !== t.from) { faceUp(star, clock + t.time); } wake(star, false); if (!thrifty) { t.via.forEach(function (v) { load(poster(v.id)); if (rich) { wake(v, false); } }); } wake(star, true);
+    trimOrbs(keepers([t.from, star, STARS[here]].concat(t.via))); if (star !== t.from) { faceUp(star, clock + t.time); } wake(star, true); if (!thrifty) { t.via.forEach(function (v) { if (rich && alive) { setTimeout(function () { load(poster(v.id)); }, 600); wake(v, false); } else { load(poster(v.id)); } }); }
   }
   function sailTo(to) {
     if (trip) {
@@ -814,7 +827,7 @@
       });
       return;
     }
-    frames = 0; spent = 0; root.classList.add('voyage-flying');
+    frames = 0; spent = 0; root.classList.add('voyage-flying'); if (loading) { hush(true); }
     var o = ride && offset(ride.p), c = craft; if (!c) { helm(0, true); c = craft; }
     trip = { u: 0, wait: 0, rate: 1, from: STARS[here], face: c.f, rush: false, pa: [c.x, c.y, c.s], lane: laneOf(STARS[w.to]), off: o }; ride = null; if (o) { trip.lane[0] = o[2]; }
     aim(trip, w.to);
@@ -892,7 +905,7 @@
 
     if (window.AwayCyber) { window.AwayCyber.mark(); }
     if (window.AwayPages) { window.AwayPages.run(); }
-    voyageLog();
+    voyageLog(); watchHead();
     eachNode(main.querySelectorAll('script'), function (s) { // innerHTML 里的脚本不会自己跑（评论区靠它加载）
       var n = document.createElement('script'); eachNode(s.attributes, function (a) { n.setAttribute(a.name, a.value); }); n.text = s.textContent; s.parentNode.replaceChild(n, s);
     });
@@ -963,7 +976,7 @@
         void document.body.offsetHeight; // 让新内容先以透明状态排好版，再淡入
         root.classList.remove('voyage-swap', 'voyage-swap-all'); typeTitle();
         if (document.activeElement === document.body) { var m = document.querySelector('main'); m.tabIndex = -1; m.focus({ preventScroll: true }); }
-        return addScripts(d).then(function () { if (id === visit) { boot(); loading = null; } });
+        requestAnimationFrame(function () { hush(false); }); return addScripts(d).then(function () { if (id === visit) { boot(); loading = null; } });
       });
     }).catch(function () { // 出错就退回普通跳转
       if (id !== visit) { return; }
@@ -1001,7 +1014,7 @@
     p.className = 'voyage-log'; a.href = ROUTE;
     a.textContent = '🚀 已在宇宙中航行 ' + v.days + ' 天 · 飞越 ' + v.passed.length + ' 颗星球 · 累计航程 ' + v.au.toFixed(2) + ' AU';
     a.title = '从 2022 年 1 月 19 日建站起，按旅行者一号的速度（每秒约 17 公里）计算；已飞越：' + v.passed.map(function (s) { return s.name; }).join('、');
-    p.appendChild(a); head.appendChild(p); textEdge(); if (window.ResizeObserver) { new window.ResizeObserver(textEdge).observe(head); } // 标题是逐字打出来的，折行后再量一次
+    p.appendChild(a); head.appendChild(p);
   }
 
   // ---------------------------------------------------------------- 启动
@@ -1010,7 +1023,7 @@
     here = Math.max(0, starIndex(window.location.pathname)); coming = isRoute(window.location.pathname);
     if (starIndex(window.location.pathname) < 0 && !isRoute(window.location.pathname)) { here = document.querySelector('.post-content') ? 1 : 0; land = landTo = reading = 1; } // 直接打开文章：落在月球档案库
     voyageLog();
-    if (!g) { return; }
+    if (!g) { return; } watchHead();
     document.body.insertBefore(canvas, document.body.firstChild);
     resize();
     fetchStar(STARS[here]).then(function () {
