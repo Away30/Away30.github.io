@@ -314,6 +314,12 @@ header {
   text-shadow: 0 0 26px rgba(119, 245, 226, 0.18);
 }
 
+/* 标题逐字打出来之前就占好一行，下面的文字不会跳 */
+#subtitle::before {
+  content: "\200b";
+  letter-spacing: 0;
+}
+
 .post-meta {
   color: var(--cyber-muted);
 }
@@ -907,5 +913,274 @@ footer .statistics {
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* ------------------------------------------------------------------
+ * 星际航行背景（动画在 js/voyage.js）
+ * 这里是兜底：脚本没跑、画布不可用时，页面底图仍是当前栏目的星球静态图，不会黑屏。
+ * --star 的大小和位置跟 voyage.js 里 place() 用同一套公式，改要一起改。
+ * ------------------------------------------------------------------ */
+html {
+  --star: min(62.5vw, 115vh);
+  --star-x: 73.5vw;
+  --star-y: 47vh;
+  --ring-x: 75.5vw;
+  --ring-y: 49vh;
+  --core-x: 75.7vw;
+  --core-y: 48.5vh;
+  --core: .60;
+  --ring: 1.06;
+  background-color: #05090d;
+  background-image: url("/img/voyage/ring.webp"), url("/img/voyage/earth.webp"), radial-gradient(60vmax 60vmax at 10% 80%, rgba(14, 52, 66, .42), transparent), radial-gradient(58vmax 58vmax at 92% 10%, rgba(66, 34, 16, .36), transparent);
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+  background-size: calc(var(--star) * var(--ring)) auto, calc(var(--star) * var(--core)) auto, auto, auto;
+  background-position: calc(var(--ring-x) - var(--star) * var(--ring) / 2) calc(var(--ring-y) - var(--star) * var(--ring) / 2), calc(var(--core-x) - var(--star) * var(--core) / 2) calc(var(--core-y) - var(--star) * var(--core) / 2), 0 0, 0 0;
+}
+
+@media (orientation: portrait) {
+  html {
+    --star: 125vw;
+    --star-x: 64vw;
+    --star-y: 30vh;
+    --ring-x: 62vw;
+    --ring-y: 31vh;
+    --core-x: 62.5vw;
+    --core-y: 30.7vh;
+    --core: .57;
+    --ring: 1;
+  }
+}
+
+html[data-user-color-scheme='light'] {
+  background-color: #05090d;
+}
+
+/* 静态图按页面标题认栏目；文章页归在月球档案库 */
+html:has(#subtitle[title^="归档"]),
+html:has(#subtitle[title^="分类"]),
+html:has(#subtitle[title^="标签"]),
+html:has(#subtitle[title="你一定有很多话想对我说"]),
+html:has(#subtitle[title="talking"]),
+html:has(#subtitle[title="我是谁？"]),
+html:has(#subtitle[title="Hello！my friends"]),
+html:has(.post-content) {
+  background-size: var(--star) auto, 100% 100%;
+  background-position: calc(var(--star-x) - var(--star) / 2) calc(var(--star-y) - var(--star) / 2), 0 0;
+}
+
+html:has(#subtitle[title^="归档"]),
+html:has(.post-content) {
+  background-image: url("/img/voyage/moon.webp"), radial-gradient(60vmax 60vmax at 10% 80%, rgba(14, 58, 66, .42), transparent);
+}
+
+html:has(#subtitle[title^="分类"]) {
+  background-image: url("/img/voyage/mars.webp"), radial-gradient(60vmax 60vmax at 10% 80%, rgba(12, 42, 54, .42), transparent);
+}
+
+html:has(#subtitle[title^="标签"]) {
+  background-image: url("/img/voyage/jupiter.webp"), radial-gradient(60vmax 60vmax at 10% 80%, rgba(12, 40, 62, .42), transparent);
+}
+
+html:has(#subtitle[title="你一定有很多话想对我说"]) {
+  background-image: url("/img/voyage/saturn.webp"), radial-gradient(60vmax 60vmax at 10% 80%, rgba(14, 48, 60, .42), transparent);
+}
+
+html:has(#subtitle[title="talking"]) {
+  background-image: url("/img/voyage/uranus.webp"), radial-gradient(60vmax 60vmax at 10% 80%, rgba(12, 62, 72, .42), transparent);
+}
+
+html:has(#subtitle[title="我是谁？"]) {
+  background-image: url("/img/voyage/neptune.webp"), radial-gradient(60vmax 60vmax at 10% 80%, rgba(10, 38, 86, .42), transparent);
+}
+
+html:has(#subtitle[title="Hello！my friends"]) {
+  background-image: url("/img/voyage/pluto.webp"), radial-gradient(60vmax 60vmax at 10% 80%, rgba(20, 40, 54, .42), transparent);
+}
+
+#voyage {
+  position: fixed;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100lvh;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 600ms ease;
+}
+
+html.voyage-on #voyage {
+  opacity: 1;
+}
+
+.voyage-reel {
+  position: fixed;
+  z-index: -2;
+  top: 0;
+  left: 0;
+  width: 2px;
+  height: 2px;
+  pointer-events: none;
+  opacity: 0.01;
+}
+
+/* 让出背景：头图、遮罩和网格都不再盖住星球，标题一侧留一层压暗保证清楚 */
+body,
+header {
+  background: transparent;
+}
+
+#banner {
+  background: none !important;
+}
+
+#banner .mask {
+  background: none !important;
+}
+
+#banner::before {
+  border-bottom: 0;
+  background: linear-gradient(90deg, rgba(4, 9, 13, 0.62), rgba(4, 9, 13, 0.34) 45%, transparent 66%);
+  -webkit-mask-image: linear-gradient(#000 62%, transparent);
+  mask-image: linear-gradient(#000 62%, transparent);
+}
+
+#subtitle {
+  text-shadow: 0 0 26px rgba(119, 245, 226, 0.18), 0 2px 20px rgba(4, 9, 13, 0.9), 0 0 3px rgba(4, 9, 13, 0.7);
+}
+
+html.voyage-on body::before {
+  display: none;
+}
+
+/* 背景一直在动，大面积毛玻璃每帧都要重算；面板本来就有九成不透明，直接去掉 */
+#board {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html:not([data-user-color-scheme='light']) #board {
+  background: rgba(11, 20, 28, 0.92);
+}
+
+html[data-user-color-scheme='light'] main {
+  padding-bottom: 4rem;
+  background: var(--cyber-bg);
+}
+
+html[data-user-color-scheme='light'] footer {
+  margin-top: 0 !important;
+  background: var(--cyber-bg);
+}
+
+/* 换栏目：内容一直在前面，只有文字快速淡出淡入，正文框留在原处；飞行全在背景里 */
+#banner .full-bg-img,
+#board > *,
+#toc-ctn,
+main,
+footer {
+  transition: opacity 300ms ease;
+}
+
+#board {
+  transition: background-color 500ms ease;
+}
+
+main:focus {
+  outline: 0;
+}
+
+html.voyage-swap #banner .full-bg-img,
+html.voyage-swap #board > *,
+html.voyage-swap #toc-ctn,
+html.voyage-swap-all main,
+html.voyage-swap-all footer {
+  opacity: 0;
+  transition-duration: 120ms;
+}
+
+/* 飞行时正文框稍微透一点，让星光从后面过 */
+html.voyage-flying:not([data-user-color-scheme='light']) #board {
+  background: rgba(11, 20, 28, 0.74);
+}
+
+.voyage-log {
+  margin: 1.35rem 0 0;
+  color: #c3d2d6;
+  font: 700 0.72rem/1.6 "SFMono-Regular", "Cascadia Code", "Menlo", "PingFang SC", monospace;
+  letter-spacing: 0.06em;
+  text-shadow: 0 0 3px #04090d, 0 0 8px #04090d, 0 0 16px #04090d;
+}
+
+@media (orientation: portrait) {
+  #banner::before {
+    background: linear-gradient(rgba(4, 9, 13, 0.5), rgba(4, 9, 13, 0.32));
+  }
+
+  .voyage-log {
+    margin-top: 0.8rem;
+    font-size: 0.64rem;
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+}
+
+.voyage-log a {
+  color: inherit;
+}
+
+.voyage-log a:hover {
+  color: var(--cyber-cyan);
+}
+
+/* 顶栏的“友链”由脚本换成“航程”（js/cyberpunk.js），换好之前先藏住，位置留着 */
+#navbar .nav-link[href="/links/"] {
+  visibility: hidden;
+}
+
+#navbar #nav-voyage svg,
+#navbar .nav-own svg {
+  width: 1.05em;
+  height: 1.05em;
+  margin-right: 0.34rem;
+  color: var(--cyber-orange);
+}
+
+/* 顶栏有十格：不换行；窗口窄一点先收起左边的编号，再窄收起小图标 */
+@media (min-width: 992px) {
+  #navbar .nav-item .nav-link {
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 992px) and (max-width: 1379.98px) {
+  #navbar .container::before {
+    display: none;
+  }
+}
+
+@media (min-width: 992px) and (max-width: 1199.98px) {
+  #navbar .nav-item .nav-link {
+    padding-right: 0.5rem;
+    padding-left: 0.5rem;
+  }
+
+  #navbar .nav-item:not(#search-btn):not(#color-toggle-btn) .nav-link i,
+  #navbar .nav-item .nav-link svg {
+    display: none;
+  }
+}
+
+@media print {
+  html {
+    background: none !important;
+  }
+
+  #voyage,
+  .voyage-reel {
+    display: none;
   }
 }

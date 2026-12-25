@@ -1,0 +1,126 @@
+---
+import type { CollectionEntry } from 'astro:content';
+import { getImage } from 'astro:assets';
+import Shell from './Shell.astro';
+import Route from './Route.astro';
+import { parseFilms } from '../lib/films';
+import { ymd, updatedText } from '../lib/dates';
+import posts from '../data/posts.json';
+import { OLD, hrefOf } from '../data/site';
+interface Props { post: CollectionEntry<'posts'>; title: string }
+const { post, title } = Astro.props;
+const { category, tags, url, date, updated } = post.data;
+
+// 照片缩到网页够用的大小；Astro 转码时会丢掉 EXIF（包括拍摄地点）
+const files = import.meta.glob<{ default: ImageMetadata }>('/img/*.{jpg,JPG,png,PNG}');
+const films = await Promise.all(parseFilms(post.body!).map(async (f) => ({
+  ...f,
+  photos: await Promise.all(f.photos.map(async (name) => {
+    const src = (await files[`/img/${name}`]()).default;
+    const portrait = src.height > src.width, big = Math.min(portrait ? 1100 : 1600, src.width), small = Math.min(portrait ? 560 : 800, src.width);
+    const make = (width: number) => getImage({ src, width, format: 'webp', quality: 78 });
+    const [a, b] = await Promise.all([make(small), make(big)]);
+    return { small: a.src, big: b.src, srcset: small < big ? `${a.src} ${small}w, ${b.src} ${big}w` : undefined, w: b.attributes.width, h: b.attributes.height, r: b.attributes.width / b.attributes.height };
+  })),
+})));
+const pairs = <T,>(a: T[]) => a.reduce<T[][]>((r, x, i) => (i % 2 ? r[r.length - 1].push(x) : r.push([x]), r), []);
+const tint = ['#7cc4ff', '#ff6a4d', '#d98bff', '#8f9bff', '#ffa24d'];
+
+const ordered = [...posts].sort((a, b) => a.date.localeCompare(b.date));
+const here = ordered.findIndex((p) => p.url === url);
+const newer = ordered[here + 1], older = ordered[here - 1];
+---
+<Shell {title} path={url} accent="#ffb27a" scene="museum" station="jupiter" name="木星" au={5.203}>
+  <main id="main">
+    <header class="stage">
+      <div class="words">
+        <h1>{post.data.title}</h1>
+        <p class="meta">
+          <time datetime={ymd(date)}>{ymd(date)}</time>
+          <a href={`/categories/#${category}`}>{category}</a>
+          {tags.map((t) => <a href={`${OLD}/tags/${t}/`}>{t}</a>)}
+          {updated && <span>{updatedText(updated)}</span>}
+        </p>
+        <nav aria-label="目录">
+          {films.map((f, i) => <a href={`#${f.id}`} style={`--c:${tint[i]}`}>{f.title.replace(/[《》]/g, '')}</a>)}
+        </nav>
+      </div>
+    </header>
+
+    <div class="films">
+      {films.map((f, i) => (
+        <section class="film" style={`--c:${tint[i]}`}>
+          <h2 id={f.id}>{f.title}</h2>
+          <div class:list={['photos', `n${f.photos.length}`]}>
+            {pairs(f.photos).map((row, k) => <div>{row.map((p, j) => (
+              <a href={p.big} style={`--r:${p.r.toFixed(3)}`} data-w={p.w} data-h={p.h}>
+                <img src={p.small} srcset={p.srcset} sizes={f.photos.length === 1 ? '(max-width: 860px) 60vw, 380px' : '(max-width: 860px) 45vw, 420px'} width={p.w} height={p.h} loading="lazy" decoding="async" alt={`${f.title}第 ${k * 2 + j + 1} 张照片`} />
+              </a>
+            ))}</div>)}
+          </div>
+          <div class="text">
+            {f.lines.map((l) => <p>{l}</p>)}
+            <p class="stub">{f.seen}</p>
+          </div>
+        </section>
+      ))}
+    </div>
+
+    <div class="end">
+      <p>本博客所有文章除特别声明外，均采用 <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.zh" rel="nofollow noopener">CC BY-SA 4.0 协议</a> ，转载请注明出处！</p>
+      <nav aria-label="相邻文章">
+        {newer && <a href={hrefOf(newer.url)}><small>上一篇</small>{newer.title}</a>}
+        {older && <a href={hrefOf(older.url)}><small>下一篇</small>{older.title}</a>}
+      </nav>
+    </div>
+    <Route here="jupiter" />
+    <dialog id="light" aria-label="照片"><img alt="" /><p></p><button class="prev" aria-label="上一张">←</button><button class="next" aria-label="下一张">→</button><button class="shut" aria-label="关闭">×</button></dialog>
+  </main>
+</Shell>
+
+<style>
+  h1 { font: 400 clamp(46px, 6vw, 104px)/1.08 var(--hand); }
+  .meta { display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 16px; font-size: 17px; color: var(--soft); text-shadow: 0 0 12px #05090c; }
+  .meta a:hover { color: var(--accent); }
+  header nav { display: flex; flex-wrap: wrap; gap: 2px 26px; margin-top: 18px; max-width: 44rem; }
+  header nav a { padding: 7px 0; font: 400 21px/1.4 var(--hand); color: var(--c); text-shadow: 0 0 12px #05090c; }
+  header nav a:hover { text-decoration: underline; text-underline-offset: 7px; }
+
+  .films { padding: 0 var(--gutter); }
+  .film { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 34px clamp(32px, 5vw, 88px); align-items: start; max-width: 1320px; margin: 0 auto; padding-block: clamp(64px, 8vw, 130px); }
+  h2 { grid-column: 1 / -1; font-size: clamp(38px, 5vw, 76px); line-height: 1.15; color: var(--c); margin-left: -.5em; scroll-margin-top: 40px; }
+  .photos { display: grid; gap: 8px; }
+  .photos div { display: flex; gap: 8px; }
+  .photos a { flex: var(--r) 1 0; aspect-ratio: var(--r); overflow: hidden; background: #10161a; cursor: zoom-in; }
+  .photos.n1 a { flex: 0 1 380px; }
+  .photos img { display: block; width: 100%; height: 100%; object-fit: cover; transition: scale .5s cubic-bezier(.2, .7, .2, 1); }
+  .photos a:hover img { scale: 1.035; }
+  .text { font: 400 20px/1.95 var(--hand); max-width: 34em; }
+  .text p + p { margin-top: .55em; }
+  .text p + p.stub { display: table; margin-top: 34px; padding: 14px 30px 14px 74px; font: 500 18px/1.5 var(--ui); font-variant-numeric: tabular-nums; color: #0a0f13;
+    background:
+      repeating-linear-gradient(90deg, #0a0f13 0 2px, transparent 2px 5px, #0a0f13 5px 6px, transparent 6px 10px, #0a0f13 10px 13px, transparent 13px 15px) 16px 50% / 42px 26px no-repeat, var(--c);
+    mask: radial-gradient(circle 5px at 0 7px, #0000 98%, #000) 0 0 / 51% 14px repeat-y, radial-gradient(circle 5px at 100% 7px, #0000 98%, #000) 100% 0 / 51% 14px repeat-y; }
+
+  .end { max-width: 1320px; margin: 20px auto 80px; padding: 34px var(--gutter) 0; font-size: 16px; color: var(--soft); }
+  .end p a { text-decoration: underline; text-underline-offset: 4px; }
+  .end nav { display: flex; justify-content: space-between; margin-top: 26px; }
+  .end nav a { font: 400 26px/1.4 var(--hand); color: var(--ink); }
+  .end nav a:hover { color: var(--accent); }
+  small { display: block; font: 15px/1.6 var(--ui); color: var(--soft); }
+
+  dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: rgb(3 6 8 / .95); color: var(--ink); }
+  dialog[open] { display: grid; place-items: center; }
+  dialog img { max-width: min(94vw, 1600px); max-height: 86dvh; width: auto; height: auto; }
+  dialog p { position: absolute; left: 0; right: 0; bottom: 16px; text-align: center; font-size: 15px; color: var(--soft); pointer-events: none; }
+  dialog button { position: absolute; width: 52px; height: 52px; border: 0; border-radius: 50%; background: rgb(12 20 26 / .8); color: inherit; font: 24px/1 var(--ui); cursor: pointer; }
+  dialog button:hover { color: var(--accent); }
+  .prev { left: 14px; top: calc(50% - 26px); } .next { right: 14px; top: calc(50% - 26px); } .shut { right: 14px; top: 14px; }
+
+  @media (max-width: 860px) {
+    header nav a { font-size: 18px; }
+    .film { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+    .photos.n1 a { flex-basis: 62%; }
+    .text { font-size: 18px; }
+  }
+</style>
