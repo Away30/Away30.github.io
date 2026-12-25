@@ -2,6 +2,7 @@
  * 栏目换装：电影票根博物馆 → 一部电影一张票；歌词集 → 深空电台（日期就是频率，一首歌一个台）；航程 → 一把从建站画到今天的尺子。
  * 前两篇只搬动和包裹原有节点，不改一个字；格式认不出来、样式没加载到、没有脚本时，看到的都是原页面。
  * 星球电台和日报是单独的两页，代码在 js/radio.js、css/radio.css，这里只负责换页时叫它。
+ * 留言板的一叠卡在 js/board.js，也从这里叫它，样式在 css/pages.css 最后。
  * 由 js/cyberpunk.js 加载；站内换页后 js/voyage.js 再调用一次 AwayPages.run()。
  */
 (function () {
@@ -367,6 +368,9 @@
     });
   }
 
+  // 留言板：一叠金属卡放在原来的评论区上面，见 js/board.js
+  function guests(box) { if (window.AwayBoard && !document.querySelector('.pk-host')) { window.AwayBoard.run(box, alive); } }
+
   // 光标附近的边框发亮（有鼠标的设备）
   if (matchMedia('(hover: hover)').matches) {
     document.addEventListener('pointermove', function (e) {
@@ -386,7 +390,7 @@
   function run() {
     alive.splice(0).forEach(function (f) { f(); }); // 收掉上一页的监听和动画
     if (document.querySelector('.ra') && window.AwayRadio) { window.AwayRadio.run(alive); return; } if (document.querySelector('.np') && window.AwayDaily) { window.AwayDaily.run(alive); return; }
-    var path = decodeURIComponent(window.location.pathname), dress = /^\/voyage\//.test(path) ? route : /电影票根/.test(path) ? films : /歌词集/.test(path) ? lyrics : null, body = document.querySelector(dress === route ? '.hc' : '.markdown-body');
+    var path = decodeURIComponent(window.location.pathname), dress = /^\/voyage\//.test(path) ? route : /^\/board\//.test(path) ? guests : /电影票根/.test(path) ? films : /歌词集/.test(path) ? lyrics : null, body = document.querySelector(dress === route ? '.hc' : dress === guests ? '#comments' : '.markdown-body');
     if (!body || !dress || /\b(ap-|hc-live)/.test(body.className)) { return; }
     var go = function () { if (body.isConnected) { dress(body); } }, s = style();
     if (s.ready) { go(); } else { s.then(go, function () { /* 保持原页面 */ }); }
@@ -394,5 +398,5 @@
   function booted() { // 原站给标题加锚点图标时只认正文的直接子元素，歌名和片名已经包进别的盒子，这里补上
     if (window.anchors && document.querySelector('.ap-lyrics, .ap-films')) { window.anchors.add('.ap-air h2, .ap-air h3, .ap-main h2'); }
   }
-  window.AwayPages = { run: run, booted: booted }; ['/js/sky.js', '/js/daily.js', '/js/radio.js'].forEach(function (u) { var own = el('script'); own.src = u; own.async = false; document.body.appendChild(own); }); run(); style().catch(function () { /* 保持原页面 */ }); // 样式先下载好，从别的栏目飞过来时不用等
+  window.AwayPages = { run: run, booted: booted }; ['/js/sky.js', '/js/daily.js', '/js/radio.js', '/js/board.js'].forEach(function (u) { var own = el('script'); own.src = u; own.async = false; document.body.appendChild(own); }); run(); style().catch(function () { /* 保持原页面 */ }); // 样式先下载好，从别的栏目飞过来时不用等
 }());
