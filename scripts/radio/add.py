@@ -1,7 +1,7 @@
 """给电台加一首歌：多一颗星球，当天和第二天的日报头版就放它。
 
   python3 scripts/radio/add.py find 歌名 歌手        查苹果和网易云，列出候选（苹果的才有试听）
-  python3 scripts/radio/add.py add 一首歌.json       加进去，生成星球和图片，重排两页，约一分钟
+  python3 scripts/radio/add.py add 一首歌.json       加进去，生成星球和图片，重排两页，约两分钟
   python3 scripts/radio/add.py drop 编号             撤掉一首歌
 
 一首歌.json（放在仓库外面）：
@@ -57,10 +57,10 @@ def add(path):
     save(songs + [s], spec + [c])
     try: run(sys.executable, os.path.join(HERE, 'planet.py'), s['id']); run('node', os.path.join(HERE, 'poster.mjs'), s['id'], env=env); run(sys.executable, os.path.join(HERE, 'near.py'), s['id']); run(sys.executable, os.path.join(HERE, 'build.py'))
     except (subprocess.CalledProcessError, OSError) as x: save(songs, spec); clean(s['id']); sys.exit(f'中途出错，已经退回原样：{x}')
-    print(f"加好了：{s['title']}，{s['date']}。先看 img/radio/{s['id']}.webp 和 {s['id']}-near.webp（近景），不满意就 drop 掉，改配方再加。")
+    print(f"加好了：{s['title']}，{s['date']}。先看 img/radio/{s['id']}.webp 和 {s['id']}-near.webp（日报头版大图），不满意就 drop 掉，改配方再加。")
 
 def drop(i):
-    songs, spec, D = load(SONGS), load(SPEC), load(os.path.join(HERE, 'daily.json')); i in {s['id'] for s in songs} or sys.exit(f'没有 {i} 这首'); i in {t['song'] for t in D['tales'] + list(D['issues'].values())} | set(D['stories']) and sys.exit(f'daily.json 里有 {i} 的稿子，先处理稿子')
+    songs, spec, D = load(SONGS), load(SPEC), load(os.path.join(HERE, 'daily.json')); i in {s['id'] for s in songs} or sys.exit(f'没有 {i} 这首'); i in {t['song'] for t in D['tales'] + list(D['issues'].values())} and sys.exit(f'daily.json 里有 {i} 的稿子，先处理稿子')
     save([s for s in songs if s['id'] != i], [c for c in spec if c['id'] != i]); clean(i); run(sys.executable, os.path.join(HERE, 'build.py'))
 
 if __name__ == '__main__':

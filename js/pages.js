@@ -394,5 +394,5 @@
   function booted() { // 原站给标题加锚点图标时只认正文的直接子元素，歌名和片名已经包进别的盒子，这里补上
     if (window.anchors && document.querySelector('.ap-lyrics, .ap-films')) { window.anchors.add('.ap-air h2, .ap-air h3, .ap-main h2'); }
   }
-  window.AwayPages = { run: run, booted: booted }; ['/js/daily.js', '/js/radio.js'].forEach(function (u) { var own = el('script'); own.src = u; own.async = false; document.body.appendChild(own); }); run(); style().catch(function () { /* 保持原页面 */ }); // 样式先下载好，从别的栏目飞过来时不用等
+  window.AwayPages = { run: run, booted: booted }; ['/js/sky.js', '/js/daily.js', '/js/radio.js'].forEach(function (u) { var own = el('script'); own.src = u; own.async = false; document.body.appendChild(own); }); run(); style().catch(function () { /* 保持原页面 */ }); // 样式先下载好，从别的栏目飞过来时不用等
 }());
