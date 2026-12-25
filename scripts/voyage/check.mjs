@@ -296,7 +296,8 @@ const graphics = async () => {
   await p.evaluate(() => window.__gl.getExtension('WEBGL_lose_context').loseContext()); await p.waitForTimeout(1500); await p.evaluate(() => window.AwayVoyage.go('/tags/')); await p.waitForFunction(() => { const v = window.AwayVoyage.state(); return !v.busy && v.here === 'jupiter' && v.live.some((k) => /^jupiter(-s)?$/.test(k)); }, null, { timeout: 30000 }).catch(() => {}); const e = await state();
   ok('显卡中途被收走时换回后台线程接着画', e.gpu === -1 && e.live.some((k) => /^jupiter(-s)?$/.test(k)) && !errors.length, JSON.stringify(e) + errors.join()); await soft.close();
 };
-const only = process.env.ONLY && process.env.ONLY.split(','), jobs = { compare, slow, degrade, radio, tickets, journey, journeyElse, planets }, heavy = { navigate, paper, living, lowland, graphics };
-await Promise.all(Object.keys(jobs).filter((k) => !only || only.includes(k)).map((k) => jobs[k]())); for (const k of Object.keys(heavy)) if (!only || only.includes(k)) await heavy[k](); // 实时渲染吃 CPU；navigate 要量时间；paper 要连算三年多的报纸，会把这个脚本占住二十多秒，别的组等不到回应就会误报超时。都放在最后一项一项跑
+const only = process.env.ONLY && process.env.ONLY.split(','), jobs = { compare, degrade, radio, tickets, journey, journeyElse, planets }, heavy = { navigate, slow, paper, living, lowland, graphics };
+const queue = Object.keys(jobs).filter((k) => !only || only.includes(k)); await Promise.all([0, 1, 2, 3].map(async () => { while (queue.length) await jobs[queue.shift()](); })); // 同时最多四组，再多就互相拖慢、误报超时
+for (const k of Object.keys(heavy)) if (!only || only.includes(k)) await heavy[k](); // 实时渲染吃 CPU；navigate 和 slow 要量时间；paper 要连算三年多的报纸，会把这个脚本占住二十多秒，别的组等不到回应就会误报超时。都放在最后一项一项跑
 await browser.close(); A.s.close(); B.s.close(); rmSync(old, { recursive: true, force: true });
 console.log(bad ? `\n${bad} 项没通过` : '\n全部通过'); process.exit(bad ? 1 : 0);
