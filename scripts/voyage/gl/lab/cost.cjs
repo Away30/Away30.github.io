@@ -1,0 +1,4 @@
+// 每帧耗时：停靠、飞行分开量，只算画面里的一帧要多少毫秒（软件渲染，只看新旧倍数）
+const F=require('./film.cjs');(async()=>{const [w,h,name]=process.argv.slice(2);const f=await F.boot({url:'/',w:+w,h:+h,dpr:1});await f.p.waitForFunction(()=>{const s=window.AwayVoyage.state();return s.live.includes('earth')&&s.live.includes('ring')},null,{timeout:45000,polling:500});
+await f.freeze();const T=async n=>{const a=Date.now();await f.p.evaluate(async n=>{for(let i=0;i<n;i++){window.__step(1000/60);await new Promise(r=>setTimeout(r,0));}const c=document.querySelector('canvas');c.getContext&&c.getContext('2d')&&c.getContext('2d').getImageData(0,0,1,1)},n);return (Date.now()-a)/n};
+await T(4);const N=+process.argv[5]||12;const d=await T(N);await f.p.evaluate(()=>window.AwayVoyage.go('/archives/'));await T(3);const fl=await T(N);console.log(name,'停靠',d.toFixed(0),'飞行',fl.toFixed(0),'毫秒/帧');await f.end()})();

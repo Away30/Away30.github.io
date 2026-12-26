@@ -61,19 +61,22 @@
       part('night', '今夜星空', root.AwaySky.html(D, day, at)) + '\n<div>\n' + (H ? past + '\n' + luck + '</div>\n<div>\n' : luck) + part('song', '星球电台', '<a href="/radio/#' + s.id + '">' + (s.play ? '<i>' + PLAY + '</i>' : '') + '<span><strong>' + esc(s.title) + '</strong>' + on + '</span></a>' + (tale ? note && '\n' + note : '')) + '\n' + part('next', '下一站', '<img loading="lazy" src="/img/radio/' + T.id + '.webp" alt="" width="900" height="900">\n<p>' + phrases(T.title) + '</p>') + '\n</div>\n</div>' + (nav ? '\n<p class="np-more">' + nav + '</p>' : '');
   }
 
+  var landed = document.querySelector('.np'); // 刚打开网页就是日报（不是从别的栏目飞过来）
   function run(alive) {
-    var box = document.querySelector('.np'), src = document.querySelector('.np-data'), D; document.documentElement.classList.remove('ra-wait'); if (!box || !src) { return; }
+    var box = document.querySelector('.np'), first = box && box === landed, src = document.querySelector('.np-data'), D; document.documentElement.classList.remove('ra-wait'); if (!box || !src) { return; }
     try { D = JSON.parse(src.textContent); } catch (e) { return; } // 数据读不出来就留着静态那一份
     function show() {
       var now = today(), want = window.location.hash.slice(1); if (now < D.first) { now = D.first; } if (!/^\d{4}-\d\d-\d\d$/.test(want) || want < D.first || want > now) { want = now; }
-      if (box.dataset.day === want && box.dataset.live) { return; } box.innerHTML = html(D, want, now, root.AwaySky.place(want)); box.dataset.day = want; box.dataset.live = 1;
+      if (box.dataset.day !== want || !box.dataset.live) { box.innerHTML = html(D, want, now, root.AwaySky.place(want)); box.dataset.day = want; box.dataset.live = 1; }
+      var V = root.AwayVoyage, ids = D.songs.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).map(function (s) { return s.id; });
+      if (V && V.skim) { document.documentElement.classList.toggle('np-live', V.skim(ids, issue(D, want).song.id, first)); } first = false; // 背景里飞到这一期的星球
     }
     function turn() { show(); window.scrollTo({ top: 0, behavior: 'instant' }); }
     function home(e) { // 翻到往期以后再点顶栏的“日报”：回到当天那一期
       var a = e.target.closest && e.target.closest('a[href]'); if (!a || a.hash || !window.location.hash || a.origin !== window.location.origin || a.pathname !== window.location.pathname || e.button || e.metaKey || e.ctrlKey || e.shiftKey) { return; }
       e.preventDefault(); window.history.pushState(window.history.state, '', a.pathname); turn();
     }
-    show(); window.addEventListener('hashchange', turn); document.addEventListener('click', home, true); alive.push(function () { window.removeEventListener('hashchange', turn); document.removeEventListener('click', home, true); });
+    show(); window.addEventListener('hashchange', turn); document.addEventListener('click', home, true); alive.push(function () { document.documentElement.classList.remove('np-live'); if (root.AwayVoyage && root.AwayVoyage.surface) { root.AwayVoyage.surface(); } window.removeEventListener('hashchange', turn); document.removeEventListener('click', home, true); });
   }
   return { run: run, html: html, issue: issue, song: song, today: today };
 }));

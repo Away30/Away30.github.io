@@ -30,8 +30,8 @@
 
   var GLOBE_FS = [
     'precision highp float;precision highp samplerCube;precision highp sampler3D;',
-    'uniform mat3 uM;uniform vec3 uEye,uA,uB,uC,uSun,uSunC,uFill,uFillC,uAmb,uBeta,uHaze;uniform vec2 uP,uH;uniform float uO,uT,uPx,uAtm,uEmi,uFar,uLand,uRelief,uFlow,uCloud,uSeed,uLod;uniform vec4 uRing;uniform vec3 uRingN,uDusk,uHoopX,uHoopY;uniform float uHoop;uniform sampler2D tH;',
-    'uniform samplerCube tC,tG,tU,tF,tK;uniform sampler3D tN;uniform sampler2D tR,tL;out vec4 o;',
+    'uniform mat3 uM;uniform vec3 uEye,uA,uB,uC,uSun,uSunC,uFill,uFillC,uAmb,uBeta,uHaze;uniform vec2 uP,uH;uniform float uO,uT,uPx,uAtm,uEmi,uFar,uLand,uRelief,uFlow,uCloud,uSeed,uLod;uniform vec4 uRing;uniform vec3 uRingN,uDusk,uHoopX,uHoopY;uniform float uHoop;uniform sampler2D tH;\n#ifdef SONG\nuniform vec3 uGl[7],uTint;uniform float uNight;\n#endif\n',
+    'uniform samplerCube tC,tG,tU,tF,tK;uniform sampler3D tN;uniform sampler2D tR,tL;layout(location=0) out vec4 o;layout(location=1) out vec4 oh;',
     'vec3 cu(vec3 d){vec3 a=abs(d);d/=max(a.x,max(a.y,a.z));return d*(1.2732395-.2732395*abs(d));}',
     'float h1(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}',
     'float ns(vec3 p){return textureLod(tN,p/16.,0.).r*2.-1.;}',
@@ -42,12 +42,13 @@
     ' for(int i=0;i<N;i++){vec3 p=ro+rd*(ta+(float(i)+.5+(jit-.5)*.35)*dt);float r=length(p),d=exp(-max(r-1.,0.)/H)*dt/H;float mu=dot(p,uSun)/r;vec3 ts=uBeta*exp(-max(r-1.,0.)/H)*chap(1./H,mu)*.55;vec3 st=uBeta*d;L+=(d*uBeta*ph+d*uHaze*mie)*exp(-od-st*.5-ts);od+=st+uHaze*d*.35;}',
     ' T=exp(-od);return L*uSunC*.34;}',
     'vec3 hue(float k){vec3 a,b;float t=k*6.99;',
+    '#ifdef SONG\n k=clamp(k,0.,.999)*6.;int gi=int(k);return mix(uGl[gi],uGl[gi+1],fract(k));\n#else',
     '#ifdef CYAN',
     ' vec3 c0=vec3(.03,.68,1),c1=vec3(.06,.80,1),c2=vec3(.45,.92,1);',
     '#else',
     ' vec3 c0=vec3(.08,.34,1),c1=vec3(.28,.68,1),c2=vec3(.62,.88,1);',
     '#endif',
-    ' vec3 c3=vec3(1,.92,.80),c4=vec3(1,.46,.12),c5=vec3(1,.30,.05),c6=vec3(1,.05,.03);if(k<.22)return mix(c0,c1,k/.22);if(k<.42)return mix(c1,c2,(k-.22)/.20);if(k<.55)return mix(c2,c3,(k-.42)/.13);if(k<.70)return mix(c3,c4,(k-.55)/.15);if(k<.85)return mix(c4,c5,(k-.70)/.15);return mix(c5,c6,(k-.85)/.15);}',
+    ' vec3 c3=vec3(1,.92,.80),c4=vec3(1,.46,.12),c5=vec3(1,.30,.05),c6=vec3(1,.05,.03);if(k<.22)return mix(c0,c1,k/.22);if(k<.42)return mix(c1,c2,(k-.22)/.20);if(k<.55)return mix(c2,c3,(k-.42)/.13);if(k<.70)return mix(c3,c4,(k-.55)/.15);if(k<.85)return mix(c4,c5,(k-.70)/.15);return mix(c5,c6,(k-.85)/.15);\n#endif\n}',
     // 风吹着云走：同一处取两份错开半个周期的位移，来回淡化
     'vec3 pa,pb;float pw;void blow(vec3 p){vec3 v=texture(tF,cu(p)).xyz*2.-1.;v-=p*dot(v,p);float c=uT/7.+.8*ns(p*5.+uSeed),f0=fract(c),f1=fract(c+.5);pa=normalize(p-v*uFlow*(f0-.5));pb=normalize(p-v*uFlow*(f1-.5));pw=abs(2.*f0-1.);}',
     'float shadeRing(vec3 p){float e=dot(uSun,uRingN);if(uHoop>0.||uRing.y<=0.||abs(e)<1e-4)return 1.;float t=-dot(p,uRingN)/e;if(t<0.)return 1.;float r=(length(p+uSun*t)-uRing.x)/(uRing.y-uRing.x);if(r<=0.||r>=1.)return 1.;return 1.-.92*textureLod(tR,vec2(r,.5),0.).r;}',
@@ -113,7 +114,7 @@
     '  float bias=-.45+uLod;vec3 qd=cu(d),gx=dFdx(qd),gy=dFdy(qd);float bs=exp2(bias),mx=foot*6.*bs;gx*=bs;gy*=bs;gx*=min(1.,mx/max(length(gx),1e-7));gy*=min(1.,mx/max(length(gy),1e-7));vec4 cm=textureGrad(tC,qd,gx,gy);vec4 gm4=textureGrad(tG,qd,gx,gy);vec3 al=cm.rgb*cm.rgb,nb=normalize(d+(gm4.xyz*2.-1.));\n#ifdef TOWN\nif(bw>.01){vec4 b4=textureLod(tC,bc,max(gl0,1.));vec3 a4=b4.rgb*b4.rgb*(.80+.40*fract(bi*7.7));a4*=bs>.5?.85:1.;if(bs<.5){vec2 kf=bf;vec2 ee=min(kf,1.-kf)/bF*.785;float ew=min(ee.x,ee.y);a4*=1.+.45*smoothstep(.00042+foot*.6,.00030,ew);}al=mix(al,a4,bw*.85);nb=normalize(mix(nb,bn,bw));gm4.xyz=mix(gm4.xyz,vec3(.5)+.5*(bn-d*dot(bn,d))*bs,bw);cm.a=mix(cm.a,bs>.5?b4.a:min(cm.a,b4.a+.1),bw*.8);}\n#endif\nfloat city=smoothstep(.02,.10,abs(dot(gm4.xyz*2.-1.,d)))*0.;',
     '  vec3 dn=vec3(0);float dv=0.,am=1.,fr=float(textureSize(tC,0).x)*.12;mat3 ro3=mat3(0.,.8,.6,-.8,.36,-.48,-.6,-.48,.64),tr=ro3;vec3 dw=vec3(0);for(int i=0;i<6;i++){float vis=smoothstep(.95,.30,foot*fr);if(vis<=0.)break;vec4 n=ng((tr*d*(1.+hh)+dw)*fr+float(i)*5.3)*vis;float rg=i>0&&i!=3?1.:0.;dw+=n.yzw*.10/fr;n.yzw=n.yzw*tr;vec3 gr=mix(n.yzw,-sign(n.x)*n.yzw*1.7,rg);tr=ro3*tr;dn+=(gr-d*dot(gr,d))*am;dv+=mix(n.x,(.34-abs(n.x)*1.7)*vis,rg)*am;am*=.74;fr*=2.07;}',
     '  vec3 nl=vec3(0);float sat=(al.r-al.b)/(al.r+al.b+.01);\n#ifdef SAND\nfloat made=(1.-smoothstep(.38,.66,sat))*smoothstep(.02,.05,(hh-uH.x)/(uH.y-uH.x)),hub=made\n#elif defined(CYAN)\nfloat made=(1.-smoothstep(.12,.34,-sat))*(1.-smoothstep(.05,.16,dot(al,vec3(.3,.59,.11)))),hub=made\n#else\nfloat made=0.,hub=smoothstep(.004,.035,textureLod(tC,cu(d),5.).a)\n#endif\n*smoothstep(.0026,.0009,foot)\n#ifdef SEA\n*(1.-smoothstep(.10,.45,(al.b-al.r)/(al.b+al.r+.02)))*smoothstep(.02,.05,(hh-uH.x)/(uH.y-uH.x))\n#endif\n;',
-    '  if(hub>.01){vec3 g4=gm4.xyz*2.-1.,a=abs(d);bool X=a.x>a.y&&a.x>a.z,Y=!X&&a.y>a.z;vec2 uv=X?d.yz/d.x:Y?d.xz/d.y:d.xy/d.z,gv=X?g4.yz:Y?g4.xz:g4.xy;float wall=smoothstep(.22,.60,length(g4));',
+    '\n#ifdef SONG\nhub*=step(.01,uNight);\n#endif\n  if(hub>.01){vec3 g4=gm4.xyz*2.-1.,a=abs(d);bool X=a.x>a.y&&a.x>a.z,Y=!X&&a.y>a.z;vec2 uv=X?d.yz/d.x:Y?d.xz/d.y:d.xy/d.z,gv=X?g4.yz:Y?g4.xz:g4.xy;float wall=smoothstep(.22,.60,length(g4));',
     '   float pt=1.,sm=0.;for(int i=0;i<3;i++){float F=i==0?150.:i==1?410.:1130.,w=foot*F,vis=smoothstep(.50,.16,w);if(vis<=0.)break;vec2 q=uv*F*(1.+hh);q.x*=i==1?.5:1.;vec2 c=floor(q),e=abs(fract(q)-.5);float k=h1(vec3(c,F));pt*=1.+(k-.5)*(i==0?.30:.34)*vis;float ed=max(e.x,e.y);sm=max(sm,smoothstep(.5-.05-w*.8,.5-.02,ed)*vis*step(.45,k));}',
     '   al*=mix(1.,pt*(1.-.38*sm),hub*(1.-wall*.7));',
     '   float al1=abs(gv.x)>abs(gv.y)?uv.y:uv.x;for(int i=0;i<2;i++){float F=i==0?330.:900.,w=foot*F,vis=smoothstep(.45,.17,w);if(vis<=0.)break;vec2 q=vec2(al1*F,hh*F*1.3),c=floor(q),e=abs(fract(q)-.5);float k=h1(vec3(c,F+3.)),on=step((uEmi>2.9&&uRelief>.95?.93:.87),k)*(1.-smoothstep(.30,.30+w,e.x))*(1.-smoothstep(.22,.22+w,e.y));al*=1.-wall*hub*vis*.35*smoothstep(.40,.48,max(e.x,e.y));nl+=mix(vec3(1.,.62,.28),vec3(.75,.92,1.),step(.965,k))*on*wall*hub*vis*(.25+.75*h1(vec3(c.yx,F)));}',
@@ -122,16 +123,19 @@
     '#ifdef PITS',
     '  for(int i=0;i<3;i++){float f=i==0?46.:i==1?118.:290.,vis=smoothstep(.30,.08,foot*f);if(vis<=0.)break;vec3 z=pits(d,f)*vis;dn+=(z-d*dot(z,d))*.34;}',
     '#endif',
-    '#ifdef CYAN\n  float ice=(1.-made)*soft;dn*=1.-.72*ice;dv*=1.-.6*ice;float gl2=0.;{vec3 a=abs(d);bool X=a.x>a.y&&a.x>a.z,Y=!X&&a.y>a.z;vec2 uv=X?d.yz/d.x:Y?d.xz/d.y:d.xy/d.z;for(int i=0;i<3;i++){float f=i==0?24.:i==1?83.:270.,v=smoothstep(.40,.12,foot*f);if(v<=0.)break;vec2 q=uv*f+.10*vec2(ns(d*f*1.3),ns(d*f*1.3+9.)),c=floor(q),z=q-c,nr=vec2(9),n2=vec2(9),nc=vec2(0);float m=99.,m2=99.;for(int k=0;k<9;k++){vec2 g=vec2(k%3-1,k/3-1);float hx=h1(vec3(c+g,f));vec2 o=g+.12+.76*vec2(hx,fract(hx*57.31))-z;float l=dot(o,o);if(l<m){m2=m;n2=nr;m=l;nr=o;nc=c+g;}else if(l<m2){m2=l;n2=o;}}float e=.5*(m2-m)/max(length(n2-nr),1e-3);float w=foot*f*.9,has=smoothstep(-.25,.15,ns(d*f*.31+float(i)*3.1)),cr=smoothstep(.014+w,.004,e)*v*ice*has,hc=h1(vec3(nc,f));al*=1.-cr*(i==0?.60:.42);al*=1.+(hc-.5)*(i==0?.10:.15)*v*ice;al+=smoothstep(.055+w,.018,e)*(1.-smoothstep(.014+w,.004,e))*v*ice*has*vec3(.035,.055,.06);vec3 tl=(h3(vec3(nc,f+2.))-.5)*.9;dn+=(tl-d*dot(tl,d))*v*ice*.05;}}al*=1.+ice*.16*smoothstep(.9,.3,foot*900.)*ns(d*900.);\n#endif\n  nb=normalize(nb-dn*soft*uRelief);al*=max(1.+dv*.22*uRelief,.3);{float st=smoothstep(.28,.85,length(gm4.xyz*2.-1.))*uLand*(1.-.85*made);if(st>.01){float a=ns(vec3(hh*420.,d.x*26.,d.y*26.)),b=ns(vec3(hh*1300.,d.y*64.,d.z*64.))*smoothstep(.0030,.0008,foot);al*=clamp(1.+st*(.75*a+.55*b),.25,1.9);nb=normalize(nb+d*st*(.55*a+.45*b));}}vec3 n=nb*uM;',
+    '#ifdef CYAN\n  float ice=(1.-made)*soft;dn*=1.-.72*ice;dv*=1.-.6*ice;float gl2=0.;{vec3 a=abs(d);bool X=a.x>a.y&&a.x>a.z,Y=!X&&a.y>a.z;vec2 uv=X?d.yz/d.x:Y?d.xz/d.y:d.xy/d.z;for(int i=0;i<3;i++){float f=i==0?24.:i==1?83.:270.,v=smoothstep(.40,.12,foot*f);if(v<=0.)break;vec2 q=uv*f+.10*vec2(ns(d*f*1.3),ns(d*f*1.3+9.)),c=floor(q),z=q-c,nr=vec2(9),n2=vec2(9),nc=vec2(0);float m=99.,m2=99.;for(int k=0;k<9;k++){vec2 g=vec2(k%3-1,k/3-1);float hx=h1(vec3(c+g,f));vec2 o=g+.12+.76*vec2(hx,fract(hx*57.31))-z;float l=dot(o,o);if(l<m){m2=m;n2=nr;m=l;nr=o;nc=c+g;}else if(l<m2){m2=l;n2=o;}}float e=.5*(m2-m)/max(length(n2-nr),1e-3);float w=foot*f*.9,has=smoothstep(-.25,.15,ns(d*f*.31+float(i)*3.1)),cr=smoothstep(.014+w,.004,e)*v*ice*has,hc=h1(vec3(nc,f));al*=1.-cr*(i==0?.60:.42);al*=1.+(hc-.5)*(i==0?.10:.15)*v*ice;al+=smoothstep(.055+w,.018,e)*(1.-smoothstep(.014+w,.004,e))*v*ice*has*vec3(.035,.055,.06);vec3 tl=(h3(vec3(nc,f+2.))-.5)*.9;dn+=(tl-d*dot(tl,d))*v*ice*.05;}}al*=1.+ice*.16*smoothstep(.9,.3,foot*900.)*ns(d*900.);\n#endif\n  \n#ifdef TIDE\n{float wet=1.-smoothstep(.0003,.0012,hh-uH.x-.0005);dn*=1.-wet;dv*=1.-.8*wet;}\n#endif\nnb=normalize(nb-dn*soft*uRelief);al*=max(1.+dv*.22*uRelief,.3);{float st=smoothstep(.28,.85,length(gm4.xyz*2.-1.))*uLand*(1.-.85*made);if(st>.01){float a=ns(vec3(hh*420.,d.x*26.,d.y*26.)),b=ns(vec3(hh*1300.,d.y*64.,d.z*64.))*smoothstep(.0030,.0008,foot);al*=clamp(1.+st*(.75*a+.55*b),.25,1.9);nb=normalize(nb+d*st*(.55*a+.45*b));}}vec3 n=nb*uM;',
     '  float la=max(dot(n,uSun),0.)*smoothstep(-.10,.06,mu+hh*.5);',
     '  if(la>.003&&uFar<.5){vec3 s0=p*(1.+hh+.0008)+(bn*uM)*bs*.0012;float sh=1.,t=.004;for(int i=0;i<12;i++){vec3 s=s0+uSun*t;float r=length(s),q=r-1.-\n#ifdef TOWN\n(bw>.01?hgb(s,max(lod-.5,1.),foot,bk):hgt(s,max(lod-.5,1.)))\n#else\nhgt(s,max(lod-.5,1.))\n#endif\n;sh=min(sh,.5+q/(.0012+t*.055));if(sh<=0.||r>1.+uH.y)break;t*=1.42;}la*=smoothstep(0.,1.,clamp(sh,0.,1.));}',
     '  \n#ifdef CYAN\n{vec3 hv=normalize(uSun-rd);float sp=pow(max(dot(n,hv),0.),60.),tw=step(.985,h1(floor(d*1400.)))*smoothstep(.7,.3,foot*1400.);col+=(1.-made)*soft*la*uSunC*(sp*.22+tw*.35*pow(max(dot(n,hv),0.),6.));}\n#endif\n  day=smoothstep(-.05,.25,mu);vec3 sunset=mix(uDusk,vec3(1.),smoothstep(0.,.35,mu));',
+    '#ifdef TIDE',
+    '  {float sea=1.-smoothstep(.0003,.0012,hh-uH.x-.0005);vec3 hv=normalize(uSun-rd);vec4 w1=ng(d*300.+vec3(uT*.22,0,uT*.1)),w2=ng(d*1100.-vec3(0,uT*.42,0));float v1=smoothstep(.9,.3,foot*300.),v2=smoothstep(.9,.3,foot*1100.);vec3 wv=w1.yzw*.035*v1+w2.yzw*.05*v2;float sp=pow(max(dot(normalize(p+wv*uM),hv),0.),70.),fre=pow(1.-max(-dot(rd,p),0.),4.);col+=sea*(sp*.55+fre*.05*max(mu,0.))*uSunC*sunset*smoothstep(-.02,.1,mu);al*=1.+sea*(w2.x*.16*v2);}',
+    '#endif',
     '#ifdef SEA',
     '  float sea=smoothstep(.30,.10,(hh-uH.x)/(uH.y-uH.x)*8.)*step(cm.a,.12);vec3 hv=normalize(uSun-rd);vec3 wv=ng(d*420.+vec3(uT*.25,0,0)).yzw*.05*smoothstep(.0035,.0008,foot);vec4 w2=ng(d*1500.+vec3(0,uT*.5,0)),w3=ng(d*3400.-vec3(uT*.6,0,0));float v2=smoothstep(.9,.3,foot*1500.),v3=smoothstep(.9,.3,foot*3400.);wv+=w2.yzw*.05*v2+w3.yzw*.04*v3;col*=1.+sea*(w2.x*.30*v2+w3.x*.24*v3);col+=sea*smoothstep(.40,.62,w3.x+.35*ns(d*190.))*v3*.16*uSunC*smoothstep(0.,.2,mu);float sp=pow(max(dot(normalize(p+wv*uM),hv),0.),90.);float fre=pow(1.-max(-dot(rd,p),0.),4.);col+=sea*(sp*1.5+fre*.10*max(mu,0.))*uSunC*sunset*smoothstep(-.02,.1,mu);',
     '#endif',
     '  col+=al*uSunC*la*sunset*shadeRing(p);float fl=.5+.5*dot(n,uFill);col+=al*(uFillC*fl*fl*fl+uAmb*(.6+.4*dot(n,-rd)));col+=nl*mix(1.1,.26,day)*min(uEmi,3.)*.5;',
     // 灯：整片轻轻明灭，沿着街道有光点在跑
-    '  float em=cm.a*cm.a*uEmi;if(em>.004){vec3 g=floor(d*240.);float h=h1(g+uSeed),run=fract(dot(d,vec3(61.,47.,83.))*1.7-uT*.22+h*.25);float tw=.80+.20*sin(uT*(1.1+3.*h)+h*40.)+.9*smoothstep(.10,.0,abs(run-.5))*step(.45,h);',
+    '  float em=cm.a*cm.a*uEmi;\n#ifdef SONG\nem*=1.-uNight*day;\n#endif\n if(em>.004){vec3 g=floor(d*240.);float h=h1(g+uSeed),run=fract(dot(d,vec3(61.,47.,83.))*1.7-uT*.22+h*.25);float tw=.80+.20*sin(uT*(1.1+3.*h)+h*40.)+.9*smoothstep(.10,.0,abs(run-.5))*step(.45,h);',
     '#ifdef PULSE',
     '   tw*=.62+.75*smoothstep(-.2,.7,ns(d*3.2+vec3(0,0,uT*.22))+.35*ns(d*9.-uT*.3));',
     '#endif',
@@ -144,18 +148,18 @@
     // 云在地面上方单独一层，有影子，自己在流动
     '  {float r1=1.+uCloud,q=r1*r1-rr*rr;if(q>0.){float tc=-b-sqrt(q);vec3 cp=(ro+rd*tc)/r1;vec3 cd=uM*cp;blow(cd);float k0=mix(texture(tK,cu(pa),-.4).r,texture(tK,cu(pb),-.4).r,pw);float am=1.,fr=60.,dt=0.;for(int i=0;i<5;i++){float vis=smoothstep(.9,.25,foot*fr);if(vis<=0.)break;dt+=ns(mix(pa,pb,step(.5,pw))*fr+float(i)*2.9)*am*vis;am*=.62;fr*=2.1;}k0=clamp(k0+dt*.34*k0*(1.6-k0),0.,1.);vec3 sb=uM*uSun,st=normalize(sb-cd*dot(sb,cd)+1e-5);float k1=mix(texture(tK,cu(pa+st*.006),-.4).r,texture(tK,cu(pb+st*.006),-.4).r,pw);float cmu=dot(cp,uSun),lit=clamp((cmu+.12)/1.12,0.,1.)*clamp(1.-(k1-k0)*1.6,.35,1.5);',
     '   vec3 sd=normalize(p+uSun*uCloud*1.6);float ks=texture(tK,cu(uM*sd),1.).r;col*=1.-.55*smoothstep(.25,.8,ks)*day;',
-    '   vec3 cc=vec3(.80,.86,.92)*(uSunC*lit*mix(vec3(1.,.60,.38),vec3(1.),smoothstep(-.06,.20,cmu))*.62+uFillC*.30*pow(.5+.5*dot(cp,uFill),2.)+uAmb);cc+=bolt(cd,smoothstep(.02,-.2,cmu),k0*2.4);float a=smoothstep(.16,.85,k0)*.93;col=mix(col,cc,a);cov=max(cov,a*clamp((r1-rr)/foot,0.,1.)*.0);}}',
+    '   vec3 cc=\n#ifdef SONG\nuTint*.92\n#else\nvec3(.80,.86,.92)\n#endif\n*(uSunC*lit*mix(vec3(1.,.60,.38),vec3(1.),smoothstep(-.06,.20,cmu))*.62+uFillC*.30*pow(.5+.5*dot(cp,uFill),2.)+uAmb);cc+=bolt(cd,smoothstep(.02,-.2,cmu),k0*2.4);float a=smoothstep(.16,.85,k0)*.93;col=mix(col,cc,a);cov=max(cov,a*clamp((r1-rr)/foot,0.,1.)*.0);}}',
     '#endif',
     ' }',
     // 大气
     ' vec3 T=vec3(1),L=vec3(0);if(uAtm>0.){float R1=1.+uAtm*7.;if(rr<R1&&!(b>0.&&c>R1*R1)){float ta=max(-b-sqrt(R1*R1-rr*rr),0.),tb=-b+sqrt(R1*R1-rr*rr);float ts=cov>.5?dot(p*(1.+hh)-ro,rd):tb;if(cov>.5&&rr<1.)ts=min(ts,-b-sqrt(1.-rr*rr)+uAtm*.5);vec3 L1=air(ro,rd,ta,max(ts,ta),T,jit);if(cov>0.&&cov<1.){vec3 T2,L2=air(ro,rd,ta,cov>.5?tb:-b,T2,jit);L=cov>.5?mix(L2,L1,cov):mix(L1,L2,cov);}else L=L1;}}',
     ' float ht,ha=0.;vec4 hc=arc(ro,rd,ht);if(hc.a>0.){bool fr=cov<.5||ht<dot(p*(1.+hh)-ro,rd);if(fr&&rr<1.&&cov>.5){col=mix(col*T*cov+L,hc.rgb,hc.a);L=vec3(0);T=vec3(1);ha=1.;}else{col=col*cov+hc.rgb*hc.a*(1.-cov);ha=max(cov,hc.a);T=mix(T,vec3(1),.0);}}',
-    ' col=col*T*(ha>0.?1.:cov)+L;vec3 v=tone(col);float a=max(max(cov,ha),clamp(max(v.r,max(v.g,v.b))*1.0,0.,1.));v+=(fract(52.9829189*fract(dot(gl_FragCoord.xy+3.7,vec2(.06711056,.00583715))))-.5)/255.*a;o=vec4(clamp(v,0.,a),a);}'
+    ' col=col*T*(ha>0.?1.:cov)+L;vec3 v=tone(col);float a=max(max(cov,ha),clamp(max(v.r,max(v.g,v.b))*1.0,0.,1.));v+=(fract(52.9829189*fract(dot(gl_FragCoord.xy+3.7,vec2(.06711056,.00583715))))-.5)/255.*a;o=vec4(clamp(v,0.,a),a);oh=vec4(cov>0.?clamp((hh-uH.x)/max(uH.y-uH.x,1e-5),0.,1.):0.);}'
   ].join('\n');
 
   /* ---------------- 巨环：真的立体模型。一段 15 度里两三千个方块，重复 24 段；底下的筒身贴烘好的环面 */
-  var RING_VS = '#version 300 es\nprecision highp float;layout(location=0) in vec3 aP;layout(location=1) in vec4 aS;uniform vec3 uE,uR,uU,uF;uniform float uK,uSpin,uPart;out vec3 vP,vN,vL;flat out float vM,vH;out float vZ;\n' +
-    'const float ST=.2617993878;void main(){vec3 p,n;float an;vH=0.;if(uPart<.5){int s=gl_InstanceID%24;an=aP.x*(ST+.2)-.1+float(s)*ST+uSpin;float r=aP.y*5.+9.,z=aP.z*10.-9.;vec3 sz=aS.xyz*aS.xyz*9.;vM=floor(aS.w*255.+.5);vH=fract(float(gl_InstanceID/24)*.61803+float(s)*.37);\n' +
+  var RING_VS = '#version 300 es\nprecision highp float;layout(location=0) in vec3 aP;layout(location=1) in vec4 aS;uniform vec3 uE,uR,uU,uF;uniform float uK,uSpin,uPart;uniform int uFrom;out vec3 vP,vN,vL;flat out float vM,vH;out float vZ;\n' +
+    'const float ST=.2617993878;void main(){vec3 p,n;float an;vH=0.;if(uPart<.5){int s=gl_InstanceID%24;an=aP.x*(ST+.2)-.1+float(s)*ST+uSpin;float r=aP.y*5.+9.,z=aP.z*10.-9.;vec3 sz=aS.xyz*aS.xyz*9.;vM=floor(aS.w*255.+.5);vH=fract(float(gl_InstanceID/24+uFrom)*.61803+float(s)*.37);\n' +
     ' int f=gl_VertexID/6,k=gl_VertexID%6;vec2 q=k==0||k==3?vec2(-1,-1):k==1?vec2(1,-1):k==2||k==4?vec2(1,1):vec2(-1,1);float sg=f%2==0?1.:-1.;if(sg<0.)q.x=-q.x;vec3 c;if(f/2==0){c=vec3(sg,q.x,q.y);n=vec3(sg,0,0);}else if(f/2==1){c=vec3(q.y,sg,q.x);n=vec3(0,sg,0);}else{c=vec3(q.x,q.y,sg);n=vec3(0,0,sg);}\n' +
     ' vec3 T=vec3(-sin(an),cos(an),0.),O=vec3(cos(an),sin(an),0.);p=O*(r+c.y*sz.y*.5)+T*c.x*sz.x*.5+vec3(0,0,z+c.z*sz.z*.5);n=O*n.y+T*n.x+vec3(0,0,n.z);vL=vec3(fract((atan(p.y,p.x)-uSpin)/ST),length(p.xy),p.z);}\n' +
     ' else{int i=gl_VertexID/6,k=gl_VertexID%6,m=int(uPart+.5)-1;float a0=(float(i)+(k==1||k==2||k==4?1.:0.))/576.*6.2831853,w=k==2||k==4||k==5?1.:0.;an=a0+uSpin;vec3 O=vec3(cos(an),sin(an),0.);float r=m==0||m==3?mix(9.7,12.75,w):m==1?10.015:12.415,z=m==0?.012:m==3?-8.22:mix(.0,-8.2,w);p=O*r+vec3(0,0,z);n=m==0?vec3(0,0,1):m==3?vec3(0,0,-1):m==1?-O:O;vM=20.+float(m);vL=vec3(float(i)/24.+(k==1||k==2||k==4?1./24.:0.),r,z);}\n' +
@@ -170,9 +174,54 @@
     ' if(s==1){vec3 c=uCore-vP;float d2=dot(c,c);E+=vec3(1,.40,.10)*max(dot(n,c)/sqrt(d2),0.)*(f<.9?26.:0.)/d2;if(m!=2&&m<4||m>=20)E+=vec3(1.,.20,.028)*(1.7+.9*dot(-O,uL[1]));}\n' +
     ' if(m<20&&f<.5){float h=s==0?vP.z:s==1?10.-r:r-12.4;E*=mix(.45,1.,smoothstep(0.,.45,h));}\n' +
     ' vec3 V=normalize(uE-vP);vec3 H=normalize(uL[2]+V);E+=uLc[2]*pow(max(dot(n,H),0.),24.)*.9*open;o=vec4(al*E*1.25+em,1.);}';
+  /* ---------------- 长出一颗歌的星球：和 scripts/radio/planet.py 同一套噪声、同一份配方，直接在显卡里算成贴面，要多细有多细，不用下载 */
+  var GROW_FS = 'uniform ivec2 f;uniform int uS;uniform vec4 uPal[6],uWat[6],uCrk[6];uniform vec4 uK,uStorm,uLit;uniform float uCov,uBump,uGeo,uMean;layout(location=0) out vec4 oC;layout(location=1) out vec4 oH;layout(location=2) out vec4 oU;layout(location=3) out vec4 oK;\n' +
+    'vec3 way(vec2 t,int i){vec2 w;if(i==0)w=vec2(-t.y,-t.x);else if(i==1)w=vec2(-t.y,t.x);else if(i==2)w=t;else if(i==3)w=vec2(t.x,-t.y);else if(i==4)w=vec2(t.x,-t.y);else w=vec2(-t.x,-t.y);vec2 l=sign(w)*(1.2732395-sqrt(max(vec2(1.6211389)-1.092958*abs(w),0.)))/.546479;float s=1.-2.*float(i&1);return normalize(i<2?vec3(s,l):i<4?vec3(l.x,s,l.y):vec3(l,s));}\n' +
+    '#ifndef NORM\n' +
+    'float hs(ivec3 i,int s){uint h=uint(i.x)*374761393u+uint(i.y)*668265263u+uint(i.z)*2147483647u+uint(s)*1274126177u;h=(h^(h>>13))*1274126177u;return float((h^(h>>16))&0xffffffu)/16777215.;}\n' +
+    'float vn(vec3 p,int s){vec3 g=floor(p),q=p-g,u=q*q*q*(q*(q*6.-15.)+10.);ivec3 i=ivec3(g);return mix(mix(mix(hs(i,s),hs(i+ivec3(1,0,0),s),u.x),mix(hs(i+ivec3(0,1,0),s),hs(i+ivec3(1,1,0),s),u.x),u.y),mix(mix(hs(i+ivec3(0,0,1),s),hs(i+ivec3(1,0,1),s),u.x),mix(hs(i+ivec3(0,1,1),s),hs(i+ivec3(1,1,1),s),u.x),u.y),u.z);}\n' +
+    'float fbm(vec3 p,int s,int o){float r=0.,a=1.,t=0.,m=1.;if(o>5)o+=2;for(int k=0;k<o;k++){r+=a*vn(p*m+float(k)*17.3,s+k);t+=a;a*=.5;m*=2.03;}return r/t;}\n' +
+    'float ridge(vec3 p,int s,int o){float r=0.,a=1.,t=0.,m=1.;for(int k=0;k<o;k++){float v=1.-abs(2.*vn(p*m+float(k)*9.1,s+k)-1.);r+=a*v*v;t+=a;a*=.5;m*=2.05;}return r/t;}\n' +
+    'float pit(vec3 p,int s,float c){vec3 q=p*c;ivec3 i=ivec3(floor(q));float b=0.;for(int k=0;k<27;k++){ivec3 j=i+ivec3(k%3-1,(k/3)%3-1,k/9-1);vec3 o=vec3(hs(j,s),hs(j,s+1),hs(j,s+2));float z=hs(j,s+7),r=.12+.36*z*z,d=length(q-(vec3(j)+o))/r;if(d>1.75)continue;b+=((d<1.?-.75*(1.-d*d)+.12:.12*smoothstep(1.14,1.,d))+.38*exp(-pow((d-1.02)/.15,2.)))*r*1.6;}return b;}\n' +
+    'vec3 ramp(float t,vec4 s[6]){t=clamp(t,0.,1.);vec3 c=s[0].rgb;for(int i=1;i<6;i++)c=mix(c,s[i].rgb,clamp((t-s[i-1].a)/max(s[i].a-s[i-1].a,1e-5),0.,1.));return c;}\n' +
+    'void main(){vec3 d=way(gl_FragCoord.xy/float(f.y)*2.-1.,f.x),Q=d.xzy,col=vec3(0);float h=0.,emi=0.,hue=0.,cl=0.;vec3 warp=vec3(fbm(Q*1.6,uS+50,4),fbm(Q*1.6+1.,uS+53,4),fbm(Q*1.6+2.,uS+56,4))-.5;\n' +
+    '#if defined(gas)\n float lat=Q.y+.16*(fbm(Q*vec3(1.2,4,1.2),uS,5)-.5)+.10*warp.x,t=.62*(.5+.5*sin(lat*uK.x+3.*fbm(Q*vec3(.6,7,.6),uS+3,4)))+.38*fbm(Q*vec3(2.2,11,2.2)+warp*2.2,uS+9,6);\n' +
+    ' if(uStorm.w>0.){float x=atan(d.x,-d.y)-uStorm.y;x=mod(x+3.14159265,6.2831853)-3.14159265;float y=asin(clamp(d.z,-1.,1.))-uStorm.x,e=length(vec2(x/1.7,y))/uStorm.z,an=atan(y,x/1.7),w=exp(-e*e*e);t=t*(1.-w)+w*(.80-.22*exp(-pow((e-.72)/.16,2.))+.30*(fbm(vec3(e*3.2,cos(an+e*2.4)*1.2,sin(an+e*2.4)*1.2),uS+60,4)-.5)*smoothstep(.02,.34,e));}\n col=ramp(t,uPal);h=t*.02;\n' +
+    '#elif defined(ocean)\n float sea=uK.x,e=fbm(Q*1.7+warp*1.3,uS,7),land=smoothstep(sea,sea+.02,e);col=mix(ramp(smoothstep(.3,sea,e),uWat),ramp(e,uPal),land);h=max(e-sea,0.)*.42;\n if(uLit.w>0.){float shore=smoothstep(sea-.004,sea+.012,e)*(1.-smoothstep(sea+.03,sea+.10,e)),g=smoothstep(.44,.62,vn(Q*62.,uS+120)*vn(Q*31.,uS+121));emi=g*max(shore,.35*land*smoothstep(.5,.6,fbm(Q*3.1,uS+122,4)))*1.5;hue=.5;}\n' +
+    '#elif defined(ice)\n float e=ridge(Q*2.+warp*1.6,uS,5),cr=smoothstep(.62,.86,e);col=mix(ramp(fbm(Q*2.6+warp,uS+4,6),uPal),ramp(cr,uCrk),cr);h=-cr*.06+fbm(Q*6.,uS+8,4)*.05;emi=cr*uK.y*.25;hue=cr;\n' +
+    '#elif defined(lava)\n float e=ridge(Q*1.9+warp*1.9,uS,5),cr=smoothstep(.66,.9,e);col=ramp(fbm(Q*3.+warp,uS+4,6),uPal);emi=pow(cr,1.2)*uK.y*1.5+.10*smoothstep(.45,.72,e);hue=max(cr,.12);h=-cr*.05+fbm(Q*5.,uS+8,5)*.10;\n' +
+    '#elif defined(rock)\n float e=fbm(Q*2.+warp*1.1,uS,7),p=pit(Q,uS,2.3)+.6*pit(Q,uS+21,5.1)+.35*pit(Q,uS+33,10.7);col=ramp(e+p*.25,uPal);h=p*.13+e*.08;\n if(uLit.w>0.){float g=smoothstep(.42,.60,vn(Q*62.,uS+120)*vn(Q*31.,uS+121)),web=smoothstep(.70,.92,ridge(Q*4.2+warp,uS+130,3));emi=(g*max(smoothstep(.48,.60,fbm(Q*3.1,uS+122,4)),.8*web)+.05*web)*1.9;hue=.5;}\n' +
+    '#else\n vec3 w=Q+warp*.5;float r=.5+.5*sin(w.y*30.+6.*fbm(Q*2.3,uS,4)),e=fbm(Q*1.5+warp,uS+2,6);col=ramp(.55*e+.45*r*smoothstep(.4,.6,e)+.1,uPal);h=r*.012*smoothstep(.4,.6,e)+e*.12;\n#endif\n' +
+    ' if(uCov>0.)cl=smoothstep(uCov,uCov+.17,fbm(Q*vec3(1.9,2.6,1.9)+warp*1.9,uS+90,7));\n' + // 云单独一层，自己会飘
+    ' oC=vec4(clamp(col,0.,1.),sqrt(clamp(emi/3.,0.,1.)));oH=vec4(h);oU=vec4(hue);oK=vec4(cl);}\n' +
+    '#else\n uniform samplerCube tH;uniform vec2 uR;vec3 cu(vec3 d){vec3 a=abs(d);d/=max(a.x,max(a.y,a.z));return d*(1.2732395-.2732395*abs(d));}\n' +
+    'void main(){float e=2./float(f.y);vec2 t=gl_FragCoord.xy*e-1.;vec3 d=way(t,f.x),a=way(t+vec2(e,0),f.x),b=way(t-vec2(e,0),f.x),c=way(t+vec2(0,e),f.x),g=way(t-vec2(0,e),f.x);vec3 n=normalize(cross(a*(1.+uBump*textureLod(tH,cu(a),0.).r)-b*(1.+uBump*textureLod(tH,cu(b),0.).r),c*(1.+uBump*textureLod(tH,cu(c),0.).r)-g*(1.+uBump*textureLod(tH,cu(g),0.).r)));if(dot(n,d)<0.)n=-n;\n' +
+    ' oC=vec4((n-d)*.5+.5,clamp(((textureLod(tH,cu(d),0.).r-uMean)*uGeo-uR.x)/max(uR.y-uR.x,1e-5),0.,1.));}\n#endif';
+  // 风往哪吹：一条条东西向的急流，加上风暴眼周围的旋转
+  var WIND_FS = 'uniform ivec2 f;uniform vec4 uK,uStorm;layout(location=0) out vec4 oC;\n' +
+    'void main(){vec2 t=gl_FragCoord.xy/float(f.y)*2.-1.,w;int i=f.x;if(i==0)w=vec2(-t.y,-t.x);else if(i==1)w=vec2(-t.y,t.x);else if(i==2)w=t;else if(i==3)w=vec2(t.x,-t.y);else if(i==4)w=vec2(t.x,-t.y);else w=vec2(-t.x,-t.y);vec2 l=sign(w)*(1.2732395-sqrt(max(vec2(1.6211389)-1.092958*abs(w),0.)))/.546479;float s=1.-2.*float(i&1);vec3 d=normalize(i<2?vec3(s,l):i<4?vec3(l.x,s,l.y):vec3(l,s));\n' +
+    ' vec3 v=vec3(-d.y,d.x,0.)*(.45+.55*sin(d.z*max(uK.x,5.)*1.1+1.3));if(uStorm.w>0.){vec3 c=vec3(cos(uStorm.x)*sin(uStorm.y),-cos(uStorm.x)*cos(uStorm.y),sin(uStorm.x));float r=length(d-c)/uStorm.z;v=mix(v,cross(c,d)/max(length(cross(c,d)),1e-3)*min(r*1.2,1.),exp(-r*r*.45));}oC=vec4(clamp(v,-1.,1.)*.5+.5,1.);}';
+  /* ---------------- 放映：把底片按此刻的镜头转到位。球面上的点跟着自转走，大气和光晕跟着镜头走。
+     底片除了颜色还记着每个像素的高度（z0、z1），楼和山按真实高度移动，两张叠起来不重影 */
+  var WARP_FS = '#version 300 es\nprecision highp float;uniform sampler2D t0,t1,z0,z1;uniform mat3 uM,M0,M1;uniform vec3 uEye,uA,uB,uC,E0,A0,B0,C0,P0,E1,A1,B1,C1,P1;uniform vec2 uP,uH;uniform float uO,uMix;uniform vec4 S0,S1;out vec4 o;\n' +
+    'vec2 at(vec3 p,vec3 E,vec3 A,vec3 B,vec3 C,vec3 P){float k=dot(A,A);if(P.z>.5)return vec2(dot(p,A),dot(p,B))/k+P.xy;vec3 v=p-E;float z=max(dot(v,C),.02);return vec2(dot(v,A),dot(v,B))/(k*z)+P.xy;}\n' +
+    'vec2 on(vec3 q,vec3 E,vec3 A,vec3 B,vec3 C,vec3 P,vec4 S,out float ok){float r=length(q);if(P.z>.5){ok=smoothstep(-.02,.16,q.z);if(q.z<0.){q.z=0.;q=normalize(q)*r*.9985;}}else{float e=length(E),c=r*r/e;vec3 n=E/e;float z=dot(q,n);ok=smoothstep(-.02,.1,z-c);if(z<c){vec3 s=q-n*z;q=n*c+s*(sqrt(max(r*r-c*c,0.))/max(length(s),1e-4))*.9995;}}return clamp(at(q,E,A,B,C,P),vec2(1.),S.zw-1.)/S.xy;}\n' +
+    'vec4 get(sampler2D t,sampler2D z,vec3 ro,vec3 rd,float b,float r2,mat3 M,vec3 E,vec3 A,vec3 B,vec3 C,vec3 P,vec4 S,out float ok){float top=1.+uH.y;if(r2>top*top||b>0.){ok=1.;return texture(t,clamp(at(ro+rd*max(-b,.25),E,A,B,C,P),vec2(1.),S.zw-1.)/S.xy);}\n' +
+    ' float h=uH.x;vec2 u;for(int i=0;i<4;i++){float R=1.+h,q=R*R-r2;vec3 p=ro+rd*(q>0.?-b-sqrt(q):-b);u=on((uM*p)*M,E,A,B,C,P,S,ok);if(uH.y<=uH.x||i==3)break;h=mix(uH.x,uH.y,texture(z,u).r);}return texture(t,u);}\n' +
+    'void main(){vec2 px=gl_FragCoord.xy-uP;vec3 off=px.x*uA+px.y*uB,ro=uEye+uO*off,rd=normalize(uC+(1.-uO)*off);float b=dot(ro,rd),r2=dot(ro,ro)-b*b;\n' +
+    ' float a,e=0.;vec4 x=get(t0,z0,ro,rd,b,r2,M0,E0,A0,B0,C0,P0,S0,a),y=x;if(uMix>=0.)y=get(t1,z1,ro,rd,b,r2,M1,E1,A1,B1,C1,P1,S1,e);a=(a+.02)*(1.-max(uMix,0.));e=(e+.02)*max(uMix,0.);o=(x*a+y*e)/max(a+e,1e-5);}';
+  /* 巨环的放映：光线和环的四个面求交，绕环轴转回底片那一刻，再投到底片的镜头里。
+     每张底片先问一句“当时看得见这个点吗”：转头时新露出来的墙，旧底片上没有，就只用新的那张 */
+  var RINGWARP_FS = '#version 300 es\nprecision highp float;uniform sampler2D t0,t1;uniform vec3 uE,uR,uU,uF,E0,R0,U0,F0,E1,R1,U1,F1;uniform vec2 uN,uS;uniform float uK,uMix;out vec4 o;\n' +
+    'float disc(vec3 e,vec3 d,float z,float w,float m){float t=(z-e.z)/d.z;float r=length(e.xy+d.xy*t);return t>0.&&t<m&&r>9.75-w&&r<12.75+w?t:m;}\n' +
+    'float tube(vec3 e,vec3 d,float r,float m){float a=dot(d.xy,d.xy),b=dot(e.xy,d.xy),c=dot(e.xy,e.xy)-r*r,q=b*b-a*c;if(q<0.)return m;q=sqrt(q);float t=(-b-q)/a,z=e.z+d.z*t;if(t>0.&&t<m&&z<0.&&z>-8.3)m=t;t=(-b+q)/a;z=e.z+d.z*t;if(t>0.&&t<m&&z<0.&&z>-8.3)m=t;return m;}\n' +
+    'float ray(vec3 e,vec3 d,float w){d.z=abs(d.z)<1e-4?1e-4:d.z;return tube(e,d,12.5+w,tube(e,d,10.-w,disc(e,d,-8.22-w,w,disc(e,d,w*.5,w,1e4))));}\n' +
+    'vec4 get(sampler2D t,vec3 p,float hit,vec3 E,vec3 R,vec3 U,vec3 F,float s,out float ok){vec3 v=p-E;float l=length(v),m=ray(E,v/l,hit>.5?0.:.28);ok=hit>.5?1.-smoothstep(.35,.9,abs(m-l)):m>9e3?1.:0.;if(hit>.2){float c=cos(s),n=sin(s);p.xy=vec2(p.x*c-p.y*n,p.x*n+p.y*c);v=p-E;}float z=dot(v,F);return texture(t,clamp(vec2(dot(v,R),dot(v,U))*uK/z*.5+.5,vec2(.001),vec2(.999)));}\n' +
+    'void main(){vec2 q=(gl_FragCoord.xy/uN*2.-1.)/uK;vec3 d=normalize(uF+uR*q.x+uU*q.y);float m=ray(uE,d,0.),hit=1.;if(m>9e3){hit=.3;m=tube(uE,d,13.2,m);}if(m>9e3){hit=0.;m=dot(vec3(0.,0.,-4.)-uE,uF)/dot(d,uF);}vec3 p=uE+d*m;\n' +
+    ' float a,b=0.;vec4 x=get(t0,p,hit,E0,R0,U0,F0,uS.x,a),y=x;if(uMix>=0.)y=get(t1,p,hit,E1,R1,U1,F1,uS.y,b);a*=1.-max(uMix,0.);b*=max(uMix,.002);vec4 none=hit>.5?length(p.xy)<11.?vec4(.16,.055,.012,1.):vec4(.03,.024,.02,1.):vec4(.05,.024,.008,.0);o=a+b<.001?none:(x*a+y*b)/(a+b);}';
   // 抗锯齿：低空时墙和山脊的边很多，画完再顺一遍边缘；孤零零的一个亮点或暗点也抹掉
-  var EDGE_FS = '#version 300 es\nprecision highp float;uniform sampler2D t;out vec4 o;float L(vec4 c){return dot(c.rgb,vec3(.299,.587,.114))+c.a*.2;}\n' +
-    'void main(){vec2 z=1./vec2(textureSize(t,0)),u=gl_FragCoord.xy*z;vec4 M=texture(t,u),N=texture(t,u+vec2(0,z.y)),S=texture(t,u-vec2(0,z.y)),E=texture(t,u+vec2(z.x,0)),W=texture(t,u-vec2(z.x,0));float m=L(M),n=L(N),s=L(S),e=L(E),w=L(W),lo=min(min(n,s),min(e,w)),hi=max(max(n,s),max(e,w));\n' +
+  var EDGE_FS = '#version 300 es\nprecision highp float;uniform sampler2D t,tz;layout(location=0) out vec4 o;layout(location=1) out vec4 oh;float L(vec4 c){return dot(c.rgb,vec3(.299,.587,.114))+c.a*.2;}\n' +
+    'void main(){oh=texelFetch(tz,ivec2(gl_FragCoord.xy),0);vec2 z=1./vec2(textureSize(t,0)),u=gl_FragCoord.xy*z;vec4 M=texture(t,u),N=texture(t,u+vec2(0,z.y)),S=texture(t,u-vec2(0,z.y)),E=texture(t,u+vec2(z.x,0)),W=texture(t,u-vec2(z.x,0));float m=L(M),n=L(N),s=L(S),e=L(E),w=L(W),lo=min(min(n,s),min(e,w)),hi=max(max(n,s),max(e,w));\n' +
     ' if(m>hi+.01||m<lo-.01){M=mix(M,(N+S+E+W)*.25,.75);m=L(M);}\n' +
     ' float a=L(texture(t,u+vec2(-z.x,z.y))),b=L(texture(t,u+z)),c=L(texture(t,u-z)),d=L(texture(t,u+vec2(z.x,-z.y)));lo=min(min(lo,m),min(min(a,b),min(c,d)));hi=max(max(hi,m),max(max(a,b),max(c,d)));if(hi-lo<max(.03,hi*.10)){o=M;return;}\n' +
     ' vec2 g=vec2((c+d+2.*s)-(a+b+2.*n),(a+c+2.*w)-(b+d+2.*e));float k=1./(min(abs(g.x),abs(g.y))+max((a+b+c+d)*.03,.008));g=clamp(vec2(g.x,g.y)*k,-6.,6.)*z;vec4 A=.5*(texture(t,u-g/6.)+texture(t,u+g/6.)),B=A*.5+.25*(texture(t,u-g*.5)+texture(t,u+g*.5));float q=L(B);o=q<lo||q>hi?A:B;}';
@@ -241,14 +290,14 @@
       m = L >= 1 ? m1 : unquat(slerp(quat(m), quat(m1), L < .8 ? L * L * (3 - 2 * L / .8) / .64 : 1, mem));
     } else { mem.side = 0; }
     var here = function (v) { return [0, 1, 2].map(function (i) { return m[i * 3] * v[0] + m[i * 3 + 1] * v[1] + m[i * 3 + 2] * v[2]; }); }, tall = mix(1, g ? g.tall || .6 : 1, L); // 低空时把起伏压低一点，悬崖不会拉花
-    var u = { uM: m, uSun: unit(see(unit(q.sun))), uSunC: times(q.sc, q.si), uFill: unit(see(unit(q.fill))), uFillC: q.fc, uAmb: q.amb, uBeta: q.beta, uHaze: q.haze, uAtm: q.atm, uT: o.t || 0, uRelief: q.relief, uFlow: q.flow || 0, uSeed: 3.1, uEmi: q.emi || 3, uFar: o.far ? 1 : 0, uLand: L, uCloud: q.cloud || 0, uH: [(q.h || [0, 0])[0] * tall, (q.h || [0, 0])[1] * tall], uRing: q.ring || [0, 0, 0, 0], uRingN: q.ringN ? here(q.ringN) : [0, 0, 1], uDusk: q.dusk || [1, .5, .28], uHoop: 0, uHoopX: [0, 0, 0], uHoopY: [0, 0, 0] };
+    var u = { uM: m, uSun: unit(g && g.sun && L ? blend(see(unit(q.sun)), g.sun, L) : see(unit(q.sun))), uSunC: times(q.sc, q.si), uFill: unit(see(unit(q.fill))), uFillC: q.fc, uAmb: q.amb, uBeta: q.beta, uHaze: q.haze, uAtm: q.atm, uT: o.t || 0, uRelief: q.relief, uFlow: q.flow || 0, uSeed: 3.1, uEmi: q.emi || 3, uFar: o.far ? 1 : 0, uLand: L, uCloud: q.cloud || 0, uH: [(q.h || [0, 0])[0] * tall, (q.h || [0, 0])[1] * tall], uRing: q.ring || [0, 0, 0, 0], uRingN: q.ringN ? here(q.ringN) : [0, 0, 1], uDusk: q.dusk || [1, .5, .28], uNight: q.night || 0, uTint: q.tint || [.8, .86, .92], uHoop: 0, uHoopX: [0, 0, 0], uHoopY: [0, 0, 0] };
     if (q.hoop && L) { var tw = (o.spin || 0) * RAD, z = 10 / q.hoop.w; u.uHoopX = times(here(turnAbout(q.ax, tw, q.hoop.a)), z); u.uHoopY = times(here(turnAbout(q.ax, tw, q.hoop.b)), z); u.uHoop = Math.min(1, L * 3); }
     if (!L) { u.uO = 1; u.uEye = [0, 0, 4]; u.uA = [1 / o.R, 0, 0]; u.uB = [0, 1 / o.R, 0]; u.uC = [0, 0, -1]; u.uP = [o.cx, o.cy]; u.uPx = 1 / o.R; return u; }
     /* 停靠时相当于在 60 倍半径外用长焦看；降落 = 距离和焦距一起按对数往下走，同一个镜头从头连到尾。
        镜头朝哪由地平线定：地平线（一开始是星球的上沿）在画面上的位置从停靠时的位置平稳移到低空时的位置，星球不会跑出画面 */
     var far = 60, d = Math.exp(mix(Math.log(far - 1), Math.log(g.alt), L)) + 1, F = Math.exp(mix(Math.log(o.R * Math.sqrt(far * far - 1)), Math.log(g.f * o.H), L)), dir = unit(blend([0, 0, 1], P, L)), t = unit(sum([0, 1, 0], 1, dir, -dir[1]));
     var th = Math.asin(1 / d) - Math.atan(mix(o.R, (.5 - (o.W < o.H * .8 ? g.hy - .12 : g.hy)) * o.H, L) / F), fw = sum(t, Math.sin(th), dir, -Math.cos(th)), up = turnAbout(fw, (g.roll || 0) * RAD * L, sum(t, Math.cos(th), dir, Math.sin(th)));
-    u.uO = 0; u.uEye = times(dir, d); u.uA = times(cross(fw, up), 1 / F); u.uB = times(up, 1 / F); u.uC = fw; u.uP = [mix(o.cx, o.W / 2, L), mix(o.cy, o.H / 2, L)]; u.uPx = 1 / F; return u;
+    u.uO = 0; u.uEye = times(dir, d); u.uA = times(cross(fw, up), 1 / F); u.uB = times(up, 1 / F); u.uC = fw; u.uP = [mix(o.cx, o.W * (o.W < o.H * .8 ? .5 : g.hx || .5), L), mix(o.cy, o.H / 2, L) - (o.sink || 0) * o.H * L]; u.uPx = 1 / F; return u;
   }
   // 巨环的镜头：透视，离环心 46，和 ring.py 一致。turn：绕行时怎么转
   var RINGCAM = { c: [.601815, 0, .798636], rt: [-.774913, -.241922, .583939], up: [.193207, -.970296, -.145592] };
@@ -304,7 +353,7 @@
     function rest() { return new Promise(function (ok) { (window.requestIdleCallback || window.setTimeout)(ok, window.requestIdleCallback ? { timeout: 120 } : 16); }); }
     /* 取一颗星的贴面。lv：0 = 每面 512，1 = 1024，2 = 2048。先到的先用，更大的到了再换上 */
     function load(id, lv) {
-      if (id === 'ring') { return loadRing(lv); } if (id === 'ship') { return loadShip(lv); }
+      if (id === 'ring') { return loadRing(lv); } if (SKY[id] && SKY[id].song) { return grow(id, lv); } if (id === 'ship') { return loadShip(lv); }
       var k = SKY[id], gas = k.kind === 'GAS', s = stars[id] || (stars[id] = { id: id, tex: {}, N: 0, wait: {}, at: 0 }), N = 512 << lv; if (dead || s.N >= N || s.wait[N]) { return s.wait[N] || Promise.resolve(s); }
       var key = k.kind + (k.defs || []).join(); s.q = progs[key] || (progs[key] = program('#version 300 es\n#define ' + k.kind + '\n' + (k.defs || []).map(function (d) { return '#define ' + d + '\n'; }).join('') + GLOBE_FS));
       var P = N + N / 32, h = N / 2, p2 = h + h / 32, x = lv ? '' : '-s', url = function (f) { return DIR + id + f; }, once = function (name, f) { return !s.tex[name] && f ? grab(url(f)) : null; };
@@ -332,25 +381,132 @@
       var s = stars[id]; if (!s || !s.N || !s.q.done()) { return false; } if (!s.q.check()) { fall(); return false; } return true;
     }
     function fall() { dead = true; if (api.onlost) { api.onlost(); } }
-    /* o：{ C: 停靠时镜头的三根轴, spin, t, R, cx, cy: 半径和球心（像素，左下角为原点）, w, h: 画多大, land: 降到低空的程度 0–1, W, H: 整个画面, fly: 低空飞过了多少度, dt }。
-       画在画布左下角，返回画布；取用时从 (0, cv.height - h) 开始 */
-    function globe(id, o) {
-      if (!ready(id)) { return null; } var s = stars[id], q = s.q, unit = 0, u = view(id, o), w = Math.ceil(o.w), h = Math.ceil(o.h); size(w, h);
-      s.soft = Math.max(0, (s.soft || 0) - (o.dt || .016) * 2.4); u.uLod = s.soft; // 换上更清楚的一份时，是慢慢变清楚，不是跳一下
-      var edge = SKY[id].kind === 'ROCK' && o.land > 0 && canvasFor(); gl.bindFramebuffer(gl.FRAMEBUFFER, edge ? edge.f : null); gl.viewport(0, 0, w, h); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, w, h); gl.useProgram(q.p);
+    // ---------------- 底片
+    /*
+     * 完整画一次星球很费显卡，可是星球停着时一秒只转两三度，前后两帧几乎一样，没必要每帧重画。
+     * 所以分成两步：
+     *   冲洗：按屏幕的满分辨率（有富余还更细一点）把整颗星画到一张贴图上，叫一张底片。一张切成很多小条，分摊到几十帧里画；
+     *   放映：每一帧只把底片按星球此刻的朝向、大小和镜头转到位贴上去，几乎不费显卡。
+     * 手上总有两张底片在慢慢叠化，第三张在后台冲洗，所以云在流、灯在闪、光影在变，画面不会一跳一跳。
+     * 冲洗的速度按显卡的快慢自动调（spend）：慢的机器只是换底片换得慢一点，清晰度和流畅度都不变。
+     */
+    var sets = {}, meter = { cost: 14, left: 0, at: -1, sets: 1, seen: 0, moving: false, hot: false, q: [], fps: 60, late: 0 }, timer = gl.getExtension('EXT_disjoint_timer_query_webgl2'), warpQ = program(WARP_FS), warpR = program(RINGWARP_FS), edgeQ = program(EDGE_FS); // cost：画一百万个像素大约几毫秒
+    function warm() { if (dead || !warpQ.done() || !warpR.done() || !edgeQ.done()) { return false; } if (!warpQ.check() || !warpR.check() || !edgeQ.check()) { fall(); return false; } return true; }
+    function frame(now) { // 新的一帧：算一下这帧能花多少像素
+      if (now === meter.at) { return; } var gap = now - meter.at; meter.moving = meter.hot; meter.hot = false; meter.sets = Math.max(1, meter.seen); meter.seen = 0; meter.at = now; if (gap > 0 && gap < .2) { meter.fps += (1 / gap - meter.fps) * .05; }
+      while (meter.q.length && gl.getQueryParameter(meter.q[0].q, gl.QUERY_RESULT_AVAILABLE)) { var r = meter.q.shift(), ms = gl.getQueryParameter(r.q, gl.QUERY_RESULT) / 1e6; if (!gl.getParameter(timer.GPU_DISJOINT_EXT) && ms > 0 && r.n > 1500) { var c = clamp(ms / r.n * 1e6, .3, 900); meter.cost += (c - meter.cost) * (c > meter.cost ? .35 : .12); meter.known = true; } gl.deleteQuery(r.q); }
+      meter.left = spend() * 1e6;
+    }
+    function spend() { return (meter.moving ? 3.2 : 2.2) / meter.cost * (1 - .6 * meter.late); } // 这一帧最多画多少（百万像素）。late：0–1，帧率跟不上时先让路
+    function clamp(x, a, b) { return x < a ? a : x > b ? b : x; }
+    function film(w, h, plain) { // 一张空底片：颜色一张，高度一张（plain：不要高度）
+      var f = { w: w, h: h, f: gl.createFramebuffer() }, sheet = function (kind, at) { var t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, kind, w, h); ['MIN_FILTER', 'MAG_FILTER'].forEach(function (k) { gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + k], gl.LINEAR); }); ['WRAP_S', 'WRAP_T'].forEach(function (k) { gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + k], gl.CLAMP_TO_EDGE); }); gl.framebufferTexture2D(gl.FRAMEBUFFER, at, gl.TEXTURE_2D, t, 0); return t; };
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f.f); f.t = sheet(gl.RGBA8, gl.COLOR_ATTACHMENT0); if (!plain) { f.z = sheet(gl.R8, gl.COLOR_ATTACHMENT1); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); } return f;
+    }
+    function burn(f) { if (f) { gl.deleteTexture(f.t); if (f.z) { gl.deleteTexture(f.z); } gl.deleteFramebuffer(f.f); } }
+    function blank(S, w, h) { // 从用过的里面挑一张够大的，没有才新建：飞行时大小一直在变，不反复申请显存
+      w = Math.ceil(w); h = Math.ceil(h); var i, best = -1; for (i = 0; i < S.bin.length; i += 1) { var f = S.bin[i]; if (f.w >= w && f.h >= h && f.w * f.h < 12 * w * h + 4e5 && (best < 0 || f.w * f.h < S.bin[best].w * S.bin[best].h)) { best = i; } } if (best >= 0) { return S.bin.splice(best, 1)[0]; }
+      if (S.bin.length > 1) { burn(S.bin.shift()); } return film(Math.ceil(w / 64) * 64, Math.ceil(h / 64) * 64);
+    }
+    function lose(id) { var S = sets[id]; if (!S) { return; } delete sets[id]; S.bin.forEach(burn); [S.a, S.b, S.c].forEach(function (p) { if (p) { burn(p.film); } }); }
+    function follow(S, o, now) { // 记下镜头和大小变得多快，下一张底片按“叠到最实的那一刻”的姿势来画
+      var w = S.was, dt = w ? now - w.now : 0; S.seen = now; if (w && dt > .3) { S.v = null; } if (dt > .0005 && dt <= .3) {
+        var v = S.v || (S.v = { a: 0, spin: 0, R: 0, land: 0, fly: 0, lift: 0 }), k = 1 - Math.exp(-dt * 22), f = function (key, d) { v[key] += (clamp(d / dt, -220, 220) - v[key]) * k; }; f('a', o.a - w.a); f('spin', o.spin - w.spin); f('R', Math.log(o.R / w.R)); f('land', (o.land || 0) - (w.land || 0)); f('fly', (o.fly || 0) - (w.fly || 0));
+      }
+      S.was = { now: now, a: o.a, spin: o.spin, R: o.R, land: o.land, fly: o.fly }; var u = S.v; S.fast = u ? Math.max(Math.abs(u.a) / 9, Math.abs(u.R) / .16, Math.abs(u.land) / .08) : 0; if (S.fast > 1) { meter.hot = true; }
+    }
+    function ahead(S, o, d) { // d 秒以后的姿势
+      var v = S.v, q = Object.assign({}, o); if (!v) { return q; } q.a = clamp(o.a + clamp(v.a * d, -16, 16), -83, 83); q.spin = o.spin + v.spin * d; q.R = o.R * Math.exp(clamp(v.R * d, -.5, .5)); q.land = clamp((o.land || 0) + v.land * d, 0, 1); q.fly = (o.fly || 0) + v.fly * d; q.t = o.t + d; if (o.land === 0 && v.land <= 0) { q.land = 0; } return q;
+    }
+    function turnover(S, now) { // 叠化完了就往前翻一张
+      if (S.b && S.fast > 1 && S.D > .1) { var k = clamp((now - S.t0) / S.D, 0, 1); S.D = .1; S.t0 = now - k * S.D; } // 起飞了：停靠时那种慢叠化马上收尾
+      if (S.b && now - S.t0 >= S.D) { S.bin.push(S.a.film); S.a = S.b; S.b = null; }
+      if (S.c && S.c.done && !S.b) { if (S.a) { S.b = S.c; S.t0 = now; S.D = S.gap; } else { S.a = S.c; } S.c = null; }
+    }
+    function mixOf(S, now) { return S.b ? clamp((now - S.t0) / S.D, 0, 1) : -1; }
+
+    /* o：{ a: 镜头绕到多少度, spin, t, R, cx, cy: 半径和球心（像素，左下角为原点）, w, h: 画多大, land: 降到低空的程度 0–1, W, H: 整个画面, fly: 低空飞过了多少度, now: 真实时间（秒） }。
+       画在画布左下角，返回画布；取用时从 (0, cv.height - h) 开始。底片还没好时返回 null */
+    function plan(id, S, o) { // 定下一张底片：多大、什么姿势、分多久画完
+      var fast = S.fast > 1, area, gap = fast ? .085 : S.a ? .85 : .30, rate, q, p, land = (o.land || 0) > 0 || S.v && S.v.land > .02; p = ahead(S, o, gap * (S.a ? 2 : 1)); p.land = land ? p.land : 0; p.sink = 0; // 地平线往下沉只是把画面往下移，底片总按没沉的时候画
+      var m = land ? .035 * Math.max(o.W, o.H) : p.R * (fast ? .16 : .05), full = 1.17 * p.R, sky = land && SKY[id].ring && SKY[id].hoop ? .5 : 0, box = land ? [0, 0, o.W, o.H] : [Math.min(full, o.cx * p.R / o.R + m), Math.min(full, o.cy * p.R / o.R + m), Math.min(full, (o.w - o.cx) * p.R / o.R + m), Math.min(full, (o.h - o.cy) * p.R / o.R + m)];
+      if (land) { area = (o.W + 2 * m) * (o.H * (1 + sky * .4) + 2 * m); } else { box = box.map(function (v) { return Math.max(v, 2); }); area = Math.min((box[0] + box[2]) * (box[1] + box[3]), 3.6 * p.R * p.R); }
+      rate = spend() * 1e6 * meter.fps / meter.sets; q = Math.sqrt(rate * gap / area); q = fast ? clamp(q, S.a ? .45 : .3, 1) : clamp(q, land ? .75 : 1, land ? 1 : opt.fine || 1.35); if (p.R * q > 1500 && !land) { q = Math.max(.5, 1500 / p.R); } if (land && o.W * q > 3200) { q = 3200 / o.W; }
+      S.gap = clamp(area * q * q / rate, gap, fast ? .30 : 2.6);
+      var w = Math.ceil(land ? (o.W + 2 * m) * q : (box[0] + box[2]) * q), h = Math.ceil(land ? (o.H * (1 + sky) + 2 * m) * q : (box[1] + box[3]) * q); w = Math.min(w, big); h = Math.min(h, big);
+      p.R *= q; p.cx = land ? o.cx * q : box[0] * q; p.cy = land ? o.cy * q : box[1] * q; p.W = o.W * q; p.H = o.H * q; p.C = opt.camera(p.a); p.far = p.R < 150; var u = view(id, p); if (land) { u.uP = [u.uP[0] + m * q, u.uP[1] + m * q]; } u.uLod = 0;
+      return { o: p, u: u, w: w, h: h, y: 0, n: 0, film: blank(S, w, h), rows: land ? null : p.R * 1.06, cy: p.cy, cx: p.cx, start: o.now, gap: S.gap };
+    }
+    function expose(id, S) { // 画几条
+      var p = S.c, s = stars[id], share = meter.left / Math.max(1, meter.sets - meter.seen + 1), y0 = p.y, px = 0, x0 = p.w, x1 = 0; if (!S.a && S.fast > 1) { share = Math.max(share, Math.min(spend() * 3e6, p.w * p.h)); } if (share < 200) { return; }
+      if (p.gap > .5 && S.a) { share = Math.min(share, Math.max(p.w * p.h / (p.gap * .9 * meter.fps), 3000)); } // 停着的时候不赶，匀着画
+      while (p.y < p.h && px < share) { var y = p.y, n = Math.min(4, p.h - y), a = 0, b = p.w; if (p.rows) { var d = Math.abs(y + 2 - p.cy), c = d < p.rows ? Math.sqrt(p.rows * p.rows - d * d) + 6 : p.w / 2; a = Math.max(0, Math.floor(p.cx - c)); b = Math.min(p.w, Math.ceil(p.cx + c)); if (d >= p.rows) { a = 0; b = p.w; px -= (b - a) * n * .8; } } x0 = Math.min(x0, a); x1 = Math.max(x1, b); px += (b - a) * n; p.y += n; }
+      if (p.y === y0) { return; } if (p.h - p.y < 8) { p.y = p.h; } var q = s.q, unit = 0, u = p.u, ask = timer && meter.q.length < 6 ? gl.createQuery() : null;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, p.film.f); gl.viewport(0, 0, p.w, p.h); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, y0, p.w, p.y - y0); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.scissor(x0, y0, x1 - x0, p.y - y0); gl.useProgram(q.p);
       function tex(name, kind, t) { if (!q.u[name]) { return; } gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(kind, t || null); gl.uniform1i(q.u[name], unit); unit += 1; }
-      tex('tC', gl.TEXTURE_CUBE_MAP, s.tex.C); tex('tG', gl.TEXTURE_CUBE_MAP, s.tex.G); tex('tU', gl.TEXTURE_CUBE_MAP, s.tex.U); tex('tF', gl.TEXTURE_CUBE_MAP, s.tex.flow); tex('tK', gl.TEXTURE_CUBE_MAP, s.tex.cloud); tex('tN', gl.TEXTURE_3D, noise); tex('tR', gl.TEXTURE_2D, s.tex.ra); tex('tH', gl.TEXTURE_2D, s.tex.hoop);
-      Object.keys(u).forEach(function (k) { var l = q.u[k], v = u[k]; if (!l) { return; } if (typeof v === 'number') { gl.uniform1f(l, v); } else if (v.length === 9) { gl.uniformMatrix3fv(l, false, v); } else { gl['uniform' + v.length + 'fv'](l, v); } });
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      if (edge) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.useProgram(edge.q.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, edge.t); gl.uniform1i(edge.q.u.t, 0); gl.drawArrays(gl.TRIANGLES, 0, 3); }
-      gl.disable(gl.SCISSOR_TEST); return cv;
+      tex('tC', gl.TEXTURE_CUBE_MAP, s.tex.C); tex('tG', gl.TEXTURE_CUBE_MAP, s.tex.G); tex('tU', gl.TEXTURE_CUBE_MAP, s.tex.U); tex('tF', gl.TEXTURE_CUBE_MAP, s.tex.flow); tex('tK', gl.TEXTURE_CUBE_MAP, s.tex.cloud); tex('tN', gl.TEXTURE_3D, noise); tex('tR', gl.TEXTURE_2D, s.tex.ra); tex('tH', gl.TEXTURE_2D, s.tex.hoop); put(q, u); if (SKY[id].song) { gl.uniform3fv(q.u['uGl[0]'], [].concat.apply([], SKY[id].glow)); }
+      if (ask) { gl.beginQuery(timer.TIME_ELAPSED_EXT, ask); } gl.drawArrays(gl.TRIANGLES, 0, 3); if (ask) { gl.endQuery(timer.TIME_ELAPSED_EXT); meter.q.push({ q: ask, n: Math.max(px, 1) }); } gl.disable(gl.SCISSOR_TEST); meter.left -= px;
+      if (p.y >= p.h) { if (SKY[id].kind === 'ROCK') { smoothEdge(S, p); } p.done = true; }
     }
-    var side = null, sideQ = null;
-    function canvasFor() { // 低空时先画到一张贴图上，顺完边缘再画到画布
-      sideQ = sideQ || program(EDGE_FS); if (!sideQ.done() || !sideQ.check()) { return null; } if (side && side.w === cv.width && side.h === cv.height) { return side; }
-      if (side) { gl.deleteTexture(side.t); gl.deleteFramebuffer(side.f); } side = { q: sideQ, w: cv.width, h: cv.height, t: gl.createTexture(), f: gl.createFramebuffer() }; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, side.t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, side.w, side.h);
-      ['MIN_FILTER', 'MAG_FILTER'].forEach(function (k) { gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + k], gl.LINEAR); }); ['WRAP_S', 'WRAP_T'].forEach(function (k) { gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + k], gl.CLAMP_TO_EDGE); }); gl.bindFramebuffer(gl.FRAMEBUFFER, side.f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, side.t, 0); return side;
+    function smoothEdge(S, p) { // 冲洗完顺一遍边缘：楼顶、环形坑的边线不起锯齿
+      var f = blank(S, p.w, p.h); gl.bindFramebuffer(gl.FRAMEBUFFER, f.f); gl.viewport(0, 0, p.w, p.h); gl.useProgram(edgeQ.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, p.film.t); gl.uniform1i(edgeQ.u.t, 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, p.film.z); gl.uniform1i(edgeQ.u.tz, 1); gl.drawArrays(gl.TRIANGLES, 0, 3); S.bin.push(p.film); p.film = f;
     }
+    function put(q, u) { Object.keys(u).forEach(function (k) { var l = q.u[k], v = u[k]; if (!l) { return; } if (typeof v === 'number') { gl.uniform1f(l, v); } else if (v.length === 9) { gl.uniformMatrix3fv(l, false, v); } else { gl['uniform' + v.length + 'fv'](l, v); } }); }
+    function develop(id, o) { // 推进一颗星的底片。返回：能不能放映了
+      if (!ready(id) || !warm()) { return false; } var S = sets[id] || (sets[id] = { bin: [], a: null, b: null, c: null, t0: 0, D: .5, gap: .5, fast: 0 }), s = stars[id]; frame(o.now); if (S.turn === o.now) { return !!S.a; } S.turn = o.now; meter.seen += 1;
+      if (S.a && o.now - S.seen > 1.2) { [S.a, S.b, S.c].forEach(function (p) { if (p) { S.bin.push(p.film); } }); S.a = S.b = S.c = null; while (S.bin.length > 3) { burn(S.bin.shift()); } } // 隔了很久才又用到，旧底片不作数
+      follow(S, o, o.now); if (S.N !== s.N) { S.N = s.N; } turnover(S, o.now); if (S.c && S.fast > 1 && S.c.gap > .4 && S.c.y < S.c.h * .7) { S.bin.push(S.c.film); S.c = null; } // 刚起飞：那张慢慢画的不要了，换快的
+      if (!S.c) { S.c = plan(id, S, o); } if (!S.c.done) { expose(id, S); } if (S.c && S.c.done) { turnover(S, o.now); } return !!S.a;
+    }
+    function globe(id, o) {
+      if (!develop(id, o)) { return null; } var S = sets[id], w = Math.ceil(o.w), h = Math.ceil(o.h), q = warpQ, k = mixOf(S, o.now), u; size(w, h); o.C = opt.camera(o.a); u = view(id, o);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, w, h); gl.useProgram(q.p); put(q, { uM: u.uM, uEye: u.uEye, uA: u.uA, uB: u.uB, uC: u.uC, uP: u.uP, uO: u.uO, uMix: k, uH: u.uH });
+      [S.a, S.b || S.a].forEach(function (p, i) { var v = p.u, n = {}; gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, p.film.t); gl.uniform1i(q.u['t' + i], i); gl.activeTexture(gl.TEXTURE2 + i); gl.bindTexture(gl.TEXTURE_2D, p.film.z); gl.uniform1i(q.u['z' + i], 2 + i); n['M' + i] = v.uM; n['E' + i] = v.uEye; n['A' + i] = v.uA; n['B' + i] = v.uB; n['C' + i] = v.uC; n['P' + i] = [v.uP[0], v.uP[1], v.uO]; n['S' + i] = [p.film.w, p.film.h, p.w, p.h]; put(q, n); });
+      gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.SCISSOR_TEST); return cv;
+    }
+    // ---------------- 歌的星球：按配方现场长出来
+    var ROOTS = 'rock,ocean,ice,lava,dune,gas'.split(','), wide = !!gl.getExtension('EXT_color_buffer_float'), seeds = {};
+    function enrol(id, q) { // q：img/radio/planets.json 里的一条，q.r 是配方。能画返回 true
+      if (SKY[id]) { return !!SKY[id].song; } var r = q && q.r; if (!r || !wide || ROOTS.indexOf(r.kind) < 0) { return false; }
+      var gas = r.kind === 'gas', a = r.atm, ai = Math.min(r.ai || 1, 1.1), c = q.col, near = r.near || {}, S = q.sun, defs = ['SONG'];
+      if (r.cloud) { defs.push('CLOUDS'); } if (r.kind === 'ocean') { defs.push('TIDE'); } if (r.kind === 'rock' && !r.city) { defs.push('PITS'); }
+      SKY[id] = { song: r, kind: gas ? 'GAS' : 'ROCK', defs: defs, dusk: [1, .72, .52], ax: tilt(q.ax[0], q.ax[1]), h: gas ? [0, 0] : r.h, sun: S, sc: c, si: gas ? 1.35 : 1.75, fill: [-S[0], -.30, -.12], fc: [.010, .030, .044], amb: [.002, .003, .005], atm: .010, beta: a.map(function (v) { return v * v * .09 * ai; }), haze: a.map(function (v) { return v * v * .012 * ai; }), relief: gas ? .8 : r.kind === 'rock' ? .8 : .55, flow: gas ? .07 : .045, cloud: r.cloud ? .010 : 0, emi: 3, night: q.night || 0, glow: q.glow, tint: r.cloud || [.8, .86, .92], ring: q.ra ? [q.ra[0], q.ra[1], 0, 0] : null, ra: q.ra ? q.ra.slice(2) : null,
+        land: { site: [(near.lat || .05) / RAD, (near.lon || 0) / RAD - 90, 62], at: [.06, .14], alt: q.ra ? .95 : .60, head: 0, hy: .30, hx: .30, f: q.ra ? 1.0 : 1.12, roll: -15, tall: .8, sun: unit(near.sun ? [near.sun[0], near.sun[1] + .1, near.sun[2]] : [-.88, .34, .10]) } };
+      if (q.ra) { var t = q.ax[0], o = q.ax[1]; SKY[id].ringN = SKY[id].ax; SKY[id].hoop = { a: [Math.cos(o), 0, -Math.sin(o)], b: [Math.sin(o) * Math.sin(t), Math.cos(t), Math.cos(o) * Math.sin(t)], w: q.ra[1] * 20.2 }; } return true;
+    }
+    function stops(list) { var o = [], i; for (i = 0; i < 6; i += 1) { var s = list[Math.min(i, list.length - 1)], c = s[1]; o.push(parseInt(c.slice(1, 3), 16) / 255, parseInt(c.slice(3, 5), 16) / 255, parseInt(c.slice(5, 7), 16) / 255, s[0]); } return o; }
+    function seed(kind, def) { return seeds[kind] || (seeds[kind] = program('#version 300 es\nprecision highp float;precision highp samplerCube;\n#define ' + kind + '\n' + def)); }
+    function rawCube(n, f) { var t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_CUBE_MAP, t); gl.texStorage2D(gl.TEXTURE_CUBE_MAP, 1, f, n, n); gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.NEAREST); return t; }
+    function tiles(q, N, step, outs, set) { // 六个面切成小条，一条一条画，中间让开主线程
+      var k = 0, per = Math.ceil(N / step), f = gl.createFramebuffer(), at = [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2, gl.COLOR_ATTACHMENT3].slice(0, outs.length);
+      function next() {
+        if (dead || k >= 6 * per) { gl.deleteFramebuffer(f); return null; } var face = Math.floor(k / per), y = k % per * step; k += 1;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, f); outs.forEach(function (t, i) { if (t) { gl.framebufferTexture2D(gl.FRAMEBUFFER, at[i], gl.TEXTURE_CUBE_MAP_POSITIVE_X + face, t, 0); } }); gl.drawBuffers(at.map(function (v, i) { return outs[i] ? v : gl.NONE; }));
+        gl.viewport(0, 0, N, N); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, y, N, step); gl.useProgram(q.p); set(q.u); gl.uniform2i(q.u.f, face, N); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return rest().then(next);
+      }
+      return Promise.resolve(next());
+    }
+    function until(ok) { return new Promise(function (go) { (function look() { if (dead || ok()) { go(); } else { window.setTimeout(look, 30); } }()); }); }
+    function grow(id, lv) { // 和 load 一样：先小后大，大的好了再换上
+      var k = SKY[id], r = k.song, s = stars[id] || (stars[id] = { id: id, tex: {}, N: 0, wait: {}, at: 0 }), N = 512 << lv; if (dead || s.N >= N || s.wait[N]) { return s.wait[N] || Promise.resolve(s); }
+      var key = k.kind + k.defs.join(); s.q = progs[key] || (progs[key] = program('#version 300 es\n#define ' + k.kind + '\n' + k.defs.map(function (d) { return '#define ' + d + '\n'; }).join('') + GLOBE_FS));
+      var q = seed(r.kind, GROW_FS), q2 = seed('NORM', GROW_FS), q3 = seed('WIND', WIND_FS), gas = r.kind === 'gas', T = {}, step = N > 1024 ? 64 : N > 512 ? 128 : 256, st = r.storm && r.storm[0], H, all = [q, q2, q3];
+      var set = function (u) { gl.uniform1i(u.uS, r.seed); if (u['uPal[0]']) { gl.uniform4fv(u['uPal[0]'], stops(r.pal)); } if (u['uWat[0]']) { gl.uniform4fv(u['uWat[0]'], stops(r.water)); } if (u['uCrk[0]']) { gl.uniform4fv(u['uCrk[0]'], stops(r.crack)); } gl.uniform4f(u.uK, gas ? r.bands || 11 : r.sea || .53, r.glow === undefined ? r.kind === 'lava' ? 1.3 : .35 : r.glow, 0, 0); gl.uniform4f(u.uStorm, st ? st[0] : 0, st ? st[1] : 0, st ? st[2] : 1, st ? 1 : 0); gl.uniform4f(u.uLit, 0, 0, 0, r.city ? 1 : 0); gl.uniform1f(u.uCov, r.cloud ? r.ccov : 0); gl.uniform1f(u.uBump, .9 * (r.bump || 1)); gl.uniform1f(u.uGeo, r.g); gl.uniform1f(u.uMean, r.m); };
+      s.wait[N] = until(function () { return all.every(function (p) { return p.done(); }); }).then(function () {
+        if (dead || !all.every(function (p) { return p.check(); })) { throw new Error('grow'); } T.C = cubeTex(N); H = rawCube(N, gl.R32F); return tiles(q, N, step, [T.C, H], set);
+      }).then(function () { var n = Math.min(N, 1024); T.U = cubeTex(n, gl.R8); T.cloud = cubeTex(n, gl.R8); return tiles(q, n, n > 512 ? 128 : 256, [null, null, T.U, T.cloud], set); // 灯光颜色和云不用那么细
+      }).then(function () { if (gas) { return null; } T.G = cubeTex(N); return tiles(q2, N, 256, [T.G], function (u) { set(u); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_CUBE_MAP, H); gl.uniform1i(u.tH, 0); gl.uniform2f(u.uR, r.h[0], r.h[1]); });
+      }).then(function () { if (s.tex.flow) { return null; } T.flow = cubeTex(128); return tiles(q3, 128, 128, [T.flow], set);
+      }).then(function () {
+        gl.deleteTexture(H); Object.keys(T).forEach(function (n) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_CUBE_MAP, T[n]); gl.generateMipmap(gl.TEXTURE_CUBE_MAP); });
+        if (k.ra && !s.tex.ra) { s.tex.ra = strand(k.ra); } if (k.ra && !s.tex.hoop) { return grab('/img/radio/' + id + '-h.webp').then(function (m) { return flat(m, false, true); }).then(function (t) { s.tex.hoop = t; }).catch(function () { }); } return null;
+      }).then(function () {
+        if (s.N > N || stars[id] !== s) { Object.keys(T).forEach(function (n) { gl.deleteTexture(T[n]); }); return s; }
+        Object.keys(T).forEach(function (n) { if (s.tex[n]) { gl.deleteTexture(s.tex[n]); } s.tex[n] = T[n]; }); s.N = N; return s;
+      }).catch(function (e) { s.fail = e; return s; });
+      return s.wait[N];
+    }
+    function strand(list) { var ra = new Uint8Array(list.map(function (v) { return Math.round(v * 255); })), t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, ra.length, 1, 0, gl.RED, gl.UNSIGNED_BYTE, ra); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t; }
 
     // ---------------- 巨环
     var hoop = null;
@@ -376,18 +532,43 @@
     function scrap(f) { if (!f) { return; } gl.deleteFramebuffer(f.f); if (f.c) { gl.deleteRenderbuffer(f.c); gl.deleteRenderbuffer(f.d); } if (f.t) { gl.deleteTexture(f.t); } }
     var half = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')), bufs = null;
     function put2(q, list) { list.forEach(function (v, i) { if (!q.u[v[0]]) { return; } gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, v[1]); gl.uniform1i(q.u[v[0]], i); }); }
-    // cam：{ e: 镜头位置, r, u, f: 右、上、前, k: 1 / 半幅切线, spin, t, L: 四盏灯, Lc, core }；n：正方形的边长
-    function ring(n, o) { // n：边长（像素）；o：{ C: 镜头三根轴怎么转 turn(v), spin, t }
-      var q = hoop, cam; if (dead || !q || !q.ready) { return null; } cam = ringView(o); n = Math.ceil(n / 8) * 8; var room = Math.ceil(n / 256) * 256; size(n, n);
-      if (!bufs || bufs.n !== room) { if (bufs) { [bufs.ms, bufs.a, bufs.s1, bufs.s2, bufs.w1, bufs.w2].forEach(scrap); } var sm = Math.ceil(room / 4), wd = Math.ceil(room / 16); bufs = { n: room, ms: target(room, 4), a: target(room), s1: target(sm), s2: target(sm), w1: target(wd), w2: target(wd) }; }
-      gl.bindFramebuffer(gl.FRAMEBUFFER, bufs.ms.f); gl.viewport(0, 0, room, room); gl.scissor(0, 0, room, room); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.useProgram(q.prog.p); var u = q.prog.u;
-      put2(q.prog, [['tA0', q.tex.A0], ['tA1', q.tex.A1], ['tA2', q.tex.A2], ['tE0', q.tex.E0], ['tE1', q.tex.E1], ['tE2', q.tex.E2], ['tLm', q.tex.L]]);
-      gl.uniform3fv(u.uE, cam.e); gl.uniform3fv(u.uR, cam.r); gl.uniform3fv(u.uU, cam.u); gl.uniform3fv(u.uF, cam.f); gl.uniform1f(u.uK, cam.k); gl.uniform1f(u.uSpin, cam.spin); gl.uniform1f(u.uT, cam.t); gl.uniform3fv(u['uL[0]'], cam.L); gl.uniform3fv(u['uLc[0]'], cam.Lc); gl.uniform3fv(u.uCore, cam.core);
-      gl.bindVertexArray(q.vao); gl.uniform1f(u.uPart, 0); gl.frontFace(gl.CCW); gl.disable(gl.CULL_FACE); gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, Math.min(q.n, Math.ceil(q.most * Math.min(1, .25 + n / 1000))) * 24); gl.bindVertexArray(vao); [1, 2, 3, 4].forEach(function (m) { gl.uniform1f(u.uPart, m); gl.drawArrays(gl.TRIANGLES, 0, 576 * 6); }); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
-      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, bufs.ms.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, bufs.a.f); gl.blitFramebuffer(0, 0, room, room, 0, 0, room, room, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    /* 巨环也走底片这一套：几千个方块分几十帧画进同一张大画面，再过一遍光晕，得到一张底片。n：边长（像素）；o：{ a, lift, spin（度）, t, now } */
+    function studio(room) { // 中间画面：停着用大的，飞行用小的，各申请一次，飞行途中不重新申请
+      bufs = bufs || {}; if (bufs[room]) { return bufs[room]; } Object.keys(bufs).forEach(function (k) { if (+k !== 896 && room !== 896) { strike(bufs[k]); delete bufs[k]; } });
+      var sm = Math.ceil(room / 4), wd = Math.ceil(room / 16); return bufs[room] = { n: room, ms: target(room, 4), a: target(room), s1: target(sm), s2: target(sm), w1: target(wd), w2: target(wd) };
+    }
+    function strike(b) { [b.ms, b.a, b.s1, b.s2, b.w1, b.w2].forEach(scrap); }
+    function ringExpose(S) { // 一次画一批方块。最后一批画完，再合成
+      var q = hoop, p = S.c, cam = p.cam, u = q.prog.u, room = p.b.n, B = p.b, n = Math.ceil(q.vm * (S.fast > 1 ? 2.4 : 1) * (1 - .6 * meter.late)); if (p.gap > .5 && S.a) { n = Math.min(n, Math.ceil(p.most / (p.gap * .85 * meter.fps))); } n = Math.min(n, p.most - p.y);
+      if (p.y < p.most) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, B.ms.f); gl.viewport(0, 0, room, room); gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.useProgram(q.prog.p);
+        if (!p.y) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); }
+        put2(q.prog, [['tA0', q.tex.A0], ['tA1', q.tex.A1], ['tA2', q.tex.A2], ['tE0', q.tex.E0], ['tE1', q.tex.E1], ['tE2', q.tex.E2], ['tLm', q.tex.L]]);
+        gl.uniform3fv(u.uE, cam.e); gl.uniform3fv(u.uR, cam.r); gl.uniform3fv(u.uU, cam.u); gl.uniform3fv(u.uF, cam.f); gl.uniform1f(u.uK, cam.k); gl.uniform1f(u.uSpin, cam.spin); gl.uniform1f(u.uT, cam.t); gl.uniform3fv(u['uL[0]'], cam.L); gl.uniform3fv(u['uLc[0]'], cam.Lc); gl.uniform3fv(u.uCore, cam.core);
+        if (!p.y) { [1, 2, 3, 4].forEach(function (m) { gl.uniform1f(u.uPart, m); gl.drawArrays(gl.TRIANGLES, 0, 576 * 6); }); } // 先画底下的筒身，被挡住的方块就不用上色了
+        gl.bindVertexArray(q.vao); gl.bindBuffer(gl.ARRAY_BUFFER, q.buf); gl.vertexAttribPointer(0, 3, gl.UNSIGNED_SHORT, true, 10, 10 * p.y); gl.vertexAttribPointer(1, 4, gl.UNSIGNED_BYTE, true, 10, 10 * p.y + 6); gl.uniform1f(u.uPart, 0); gl.uniform1i(u.uFrom, p.y); gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, n * 24); gl.bindVertexArray(vao); gl.disable(gl.DEPTH_TEST); p.y += n; return;
+      }
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, B.ms.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, B.a.f); gl.blitFramebuffer(0, 0, room, room, 0, 0, room, room, gl.COLOR_BUFFER_BIT, gl.NEAREST);
       var pass = function (from, to, dx, dy, hi, s) { gl.bindFramebuffer(gl.FRAMEBUFFER, to.f); gl.viewport(0, 0, to.n, to.n); gl.useProgram(q.blur.p); put2(q.blur, [['t', from.t]]); gl.uniform2f(q.blur.u.d, dx, dy); gl.uniform1f(q.blur.u.hi, hi); gl.uniform1f(q.blur.u.s, s); gl.drawArrays(gl.TRIANGLES, 0, 3); };
-      pass(bufs.a, bufs.s1, 1.6, 0, 1, 4); pass(bufs.s1, bufs.s2, 0, 1, 0, 1); pass(bufs.s2, bufs.w1, 1.6, 0, 0, 4); pass(bufs.w1, bufs.w2, 0, 1, 0, 1);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, n, n); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, n, n); gl.useProgram(q.mix.p); put2(q.mix, [['t', bufs.a.t], ['b1', bufs.s2.t], ['b2', bufs.w2.t]]); gl.uniform1f(q.mix.u.n, n); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.SCISSOR_TEST); return cv;
+      pass(B.a, B.s1, 1.6, 0, 1, 4); pass(B.s1, B.s2, 0, 1, 0, 1); pass(B.s2, B.w1, 1.6, 0, 0, 4); pass(B.w1, B.w2, 0, 1, 0, 1);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, p.film.f); gl.viewport(0, 0, room, room); gl.useProgram(q.mix.p); put2(q.mix, [['t', B.a.t], ['b1', B.s2.t], ['b2', B.w2.t]]); gl.uniform1f(q.mix.u.n, room); gl.drawArrays(gl.TRIANGLES, 0, 3); p.done = true;
+    }
+    function ringDevelop(n, o) {
+      var q = hoop; if (dead || !q || !q.ready || !warm()) { return false; } var S = sets.ring || (sets.ring = { bin: [], a: null, b: null, c: null, t0: 0, D: .5, gap: .5, fast: 0 }); frame(o.now); if (S.turn === o.now) { return !!S.a; } S.turn = o.now; q.vm = 260; o.R = n;
+      if (S.a && o.now - S.seen > 1.2) { [S.a, S.b, S.c].forEach(function (p) { if (p) { S.bin.push(p.film); } }); S.a = S.b = S.c = null; } follow(S, o, o.now); turnover(S, o.now); var fast = S.fast > 1;
+      if (S.c && fast && S.c.gap > .4) { S.bin.push(S.c.film); S.c = null; }
+      if (!S.c) {
+        S.gap = fast ? .07 : S.a ? .9 : .4; var room = fast ? 896 : Math.min(1792, Math.max(896, Math.ceil(n * 1.12 / 64) * 64)), p = ahead(S, o, S.gap * (S.a ? 2 : 1)); if (!S.a && fast) { room = 896; } p.lift = opt.lift(p.a);
+        for (var i = S.bin.length - 1; i >= 0; i -= 1) { if (S.bin[i].w !== room && S.bin.length > 2) { burn(S.bin.splice(i, 1)[0]); } } var f = S.bin.filter(function (b) { return b.w === room; })[0]; if (f) { S.bin.splice(S.bin.indexOf(f), 1); } else { f = film(room, room, true); }
+        S.c = { cam: ringView(p), b: studio(room), film: f, y: 0, most: Math.min(q.n, Math.ceil(q.most * (fast ? .28 : 1))), gap: S.gap };
+      }
+      ringExpose(S); if (S.c && S.c.done) { turnover(S, o.now); } return !!S.a;
+    }
+    function ring(n, o) {
+      if (!ringDevelop(n, o)) { return null; } n = Math.ceil(n / 8) * 8; size(n, n); var S = sets.ring, q = warpR, c = ringView(o), k = mixOf(S, o.now), A = S.a, B = S.b || S.a;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, n, n); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, n, n); gl.useProgram(q.p); put2(q, [['t0', A.film.t], ['t1', B.film.t]]);
+      put(q, { uE: c.e, uR: c.r, uU: c.u, uF: c.f, uK: c.k, uN: [n, n], uMix: k, uS: [A.cam.spin - c.spin, B.cam.spin - c.spin], E0: A.cam.e, R0: A.cam.r, U0: A.cam.u, F0: A.cam.f, E1: B.cam.e, R1: B.cam.r, U1: B.cam.u, F1: B.cam.f });
+      gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.SCISSOR_TEST); return cv;
     }
     // ---------------- 飞船
     var boat = null, NOZ = [[-12.9, -22.3, 4], [-12.9, -22.3, -1.15], [12.9, -22.3, 4], [12.9, -22.3, -1.15], [0, -28.4, 4.4]], MID = [0, -.3, 1.3], LENS = 2 * 52 / 36;
@@ -417,10 +598,10 @@
       return { cv: cv, noz: NOZ.map(spot), aft: NOZ.map(function (p) { return spot([p[0], p[1] - 20, p[2]]); }) };
     }
     function keep(ids) { // 只留用得着的，其余的显存还回去
-      Object.keys(stars).forEach(function (id) { if (ids.indexOf(id) < 0) { drop(id); } });
-      if (hoop && ids.indexOf('ring') < 0) { var q = hoop; hoop = null; Object.keys(q.tex).forEach(function (k) { gl.deleteTexture(q.tex[k]); }); if (q.vao) { gl.deleteVertexArray(q.vao); gl.deleteBuffer(q.buf); } if (bufs) { [bufs.ms, bufs.a, bufs.s1, bufs.s2, bufs.w1, bufs.w2].forEach(scrap); bufs = null; } }
+      Object.keys(stars).forEach(function (id) { if (ids.indexOf(id) < 0) { drop(id); lose(id); } });
+      if (hoop && ids.indexOf('ring') < 0) { var q = hoop; hoop = null; Object.keys(q.tex).forEach(function (k) { gl.deleteTexture(q.tex[k]); }); if (q.vao) { gl.deleteVertexArray(q.vao); gl.deleteBuffer(q.buf); } if (bufs) { Object.keys(bufs).forEach(function (k) { strike(bufs[k]); }); bufs = null; } lose('ring'); }
     }
-    var api = { gl: gl, canvas: cv, load: load, ready: ready, keep: keep, globe: globe, ring: ring, ship: drawShip, stars: stars, name: (function () { var x = gl.getExtension('WEBGL_debug_renderer_info'); return x ? String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; }()), ok: function () { return !dead; }, finish: function () { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); }, error: '', onlost: null };
+    var api = { gl: gl, canvas: cv, load: load, ready: ready, keep: keep, globe: globe, ring: ring, ship: drawShip, enrol: enrol, develop: develop, ringDevelop: ringDevelop, late: function (v) { meter.late = v; }, fit: size, meter: meter, sets: sets, stars: stars, name: (function () { var x = gl.getExtension('WEBGL_debug_renderer_info'); return x ? String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; }()), ok: function () { return !dead; }, finish: function () { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); }, error: '', onlost: null };
     return dead ? null : api;
   }
   window.AwayPlanet = { create: create };
