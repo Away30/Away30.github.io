@@ -370,6 +370,7 @@ html[data-star='pluto'] { --pr: 244, 226, 208; }
   --brush: url("/img/board/brush.webp");
   --plate: linear-gradient(90deg, #1c242b, #151c22 24%, #252e36 53%, #151c22 80%, #1c242b);
   --veil: linear-gradient(rgba(23, 30, 36, 0.55), rgba(23, 30, 36, 0.55));
+  --cast: 0 36px 90px -14px rgba(0, 0, 0, 0.75), inset 1px 0 0 rgba(255, 255, 255, 0.08), inset -1px 0 0 rgba(255, 255, 255, 0.055), inset 0 -1px 0 rgba(255, 255, 255, 0.06);
   max-width: 900px;
   margin: -3.2rem auto 0;
   border: 0;
@@ -377,7 +378,7 @@ html[data-star='pluto'] { --pr: 244, 226, 208; }
   border-radius: 0 0 10px 10px;
   background: linear-gradient(rgba(var(--pr), 0.05), rgba(var(--pr), 0) 280px), var(--veil), var(--brush) 0 calc(-1 * var(--cap)), var(--plate);
   background-clip: padding-box;
-  box-shadow: 0 36px 90px -14px rgba(0, 0, 0, 0.75), inset 1px 0 0 rgba(255, 255, 255, 0.08), inset -1px 0 0 rgba(255, 255, 255, 0.055), inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+  box-shadow: var(--cast);
 }
 
 #board::before,
@@ -424,7 +425,7 @@ html[data-star] #board::after {
 html[data-user-color-scheme='light'] #board {
   --plate: linear-gradient(90deg, #e3eaec, #dce4e7 24%, #f1f5f6 53%, #dce4e7 80%, #e3eaec);
   --veil: linear-gradient(rgba(234, 240, 242, 0.62), rgba(234, 240, 242, 0.62));
-  box-shadow: 0 26px 60px -24px rgba(14, 40, 50, 0.42), inset 1px 0 0 rgba(255, 255, 255, 0.9), inset -1px 0 0 rgba(255, 255, 255, 0.7), inset 0 -1px 0 rgba(20, 50, 60, 0.16);
+  --cast: 0 26px 60px -24px rgba(14, 40, 50, 0.42), inset 1px 0 0 rgba(255, 255, 255, 0.9), inset -1px 0 0 rgba(255, 255, 255, 0.7), inset 0 -1px 0 rgba(20, 50, 60, 0.16);
 }
 
 /* 首页的卡片原来只有深色底，亮色模式下字看不清 */
@@ -1241,6 +1242,20 @@ html.voyage-swap-all footer {
   #navbar .nav-item:not(#search-btn):not(#color-toggle-btn) .nav-link i,
   #navbar .nav-item .nav-link svg {
     display: none;
+  }
+}
+
+/* 标签、归档、分类、talking、关于由 js/columns.js 重新排版：等它的时候先不露出原来的样子，4 秒还没来就照样显示。没开脚本时不受影响 */
+@media (scripting: enabled) {
+  html:not(.co-off, .co-live):has(#subtitle:is([title^="归档"], [title^="分类"], [title^="标签"], [title="talking"], [title="我是谁？"])) :is(#banner .full-bg-img, #board, .scroll-down-bar) {
+    visibility: hidden;
+    animation: co-show 0s 4s forwards;
+  }
+}
+
+@keyframes co-show {
+  to {
+    visibility: visible;
   }
 }
 
