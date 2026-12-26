@@ -40,4 +40,5 @@ def ringat(c):
 if __name__ == '__main__':
     k = float(os.environ.get('K', '1')); W, H = 2400, 1200
     for c in json.load(open(os.path.join(P.HERE, 'planets.json'))):
-        if len(sys.argv) < 2 or c['id'] in sys.argv[1:]: f = os.path.join(P.OUT, c['id'] + '-near.webp'); near(c, W, H, k).save(f, quality=80, method=6); print(c['id'], os.path.getsize(f) // 1024, 'KB', flush=True)
+        if c['id'] in sys.argv[1:] or len(sys.argv) < 2 and not c['id'][1:].isdigit(): # y2023 这类是归档用的年份星球，日报用不到
+             f = os.path.join(P.OUT, c['id'] + '-near.webp'); near(c, W, H, k).save(f, quality=80, method=6); print(c['id'], os.path.getsize(f) // 1024, 'KB', flush=True)
