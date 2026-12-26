@@ -55,48 +55,42 @@ s=s[:i]+"""    /* 取一颗星的贴面。lv：0 = 每面 512，1 = 1024，2 = 2
     }
 """+s[j:]
 # --- 画一颗
+# 歌的星球（SONG）：灯光颜色、云的颜色按配方；TIDE 是海面
+r("uniform float uHoop;uniform sampler2D tH;'","uniform float uHoop;uniform sampler2D tH;\\n#ifdef SONG\\nuniform vec3 uGl[7],uTint;uniform float uNight;\\n#endif\\n'")
+r("'vec3 hue(float k){vec3 a,b;float t=k*6.99;',","'vec3 hue(float k){vec3 a,b;float t=k*6.99;',\n    '#ifdef SONG\\n k=clamp(k,0.,.999)*6.;int gi=int(k);return mix(uGl[gi],uGl[gi+1],fract(k));\\n#else',")
+r("return mix(c5,c6,(k-.85)/.15);}'","return mix(c5,c6,(k-.85)/.15);\\n#endif\\n}'")
+r("  if(hub>.01){vec3 g4","\\n#ifdef SONG\\nhub*=step(.01,uNight);\\n#endif\\n  if(hub>.01){vec3 g4")
+r("  float em=cm.a*cm.a*uEmi;if(em>.004)","  float em=cm.a*cm.a*uEmi;\\n#ifdef SONG\\nem*=1.-uNight*day;\\n#endif\\n if(em>.004)")
+r("vec3 cc=vec3(.80,.86,.92)*(","vec3 cc=\\n#ifdef SONG\\nuTint*.92\\n#else\\nvec3(.80,.86,.92)\\n#endif\\n*(")
+r("    '#ifdef SEA',\n    '  float sea=","    '#ifdef TIDE',\n    '  {float sea=1.-smoothstep(.0003,.0012,hh-uH.x-.0005);vec3 hv=normalize(uSun-rd);vec4 w1=ng(d*300.+vec3(uT*.22,0,uT*.1)),w2=ng(d*1100.-vec3(0,uT*.42,0));float v1=smoothstep(.9,.3,foot*300.),v2=smoothstep(.9,.3,foot*1100.);vec3 wv=w1.yzw*.035*v1+w2.yzw*.05*v2;float sp=pow(max(dot(normalize(p+wv*uM),hv),0.),70.),fre=pow(1.-max(-dot(rd,p),0.),4.);col+=sea*(sp*.55+fre*.05*max(mu,0.))*uSunC*sunset*smoothstep(-.02,.1,mu);al*=1.+sea*(w2.x*.16*v2);}',\n    '#endif',\n    '#ifdef SEA',\n    '  float sea=")
+r("nb=normalize(nb-dn*soft*uRelief);","\\n#ifdef TIDE\\n{float wet=1.-smoothstep(.0003,.0012,hh-uH.x-.0005);dn*=1.-wet;dv*=1.-.8*wet;}\\n#endif\\nnb=normalize(nb-dn*soft*uRelief);")
+# 底片多记一张高度
+r("uniform sampler2D tR,tL;out vec4 o;'","uniform sampler2D tR,tL;layout(location=0) out vec4 o;layout(location=1) out vec4 oh;'")
+r("o=vec4(clamp(v,0.,a),a);}'\n  ].join","o=vec4(clamp(v,0.,a),a);oh=vec4(cov>0.?clamp((hh-uH.x)/max(uH.y-uH.x,1e-5),0.,1.):0.);}'\n  ].join")
+r("var EDGE_FS = '#version 300 es\\nprecision highp float;uniform sampler2D t;out vec4 o;","var EDGE_FS = '#version 300 es\\nprecision highp float;uniform sampler2D t,tz;layout(location=0) out vec4 o;layout(location=1) out vec4 oh;")
+r("vec2 z=1./vec2(textureSize(t,0)),u=gl_FragCoord.xy*z;vec4 M=texture(t,u),N=","oh=texelFetch(tz,ivec2(gl_FragCoord.xy),0);vec2 z=1./vec2(textureSize(t,0)),u=gl_FragCoord.xy*z;vec4 M=texture(t,u),N=")
 i=s.index("    /* u：镜头和光的参数"); j=s.index("    // ---------------- 巨环\n    var hoop")
 s=s[:i]+"""    function ready(id) { // 贴面到了、着色器也编好了
       if (dead) { return false; } if (id === 'ring') { return !!(hoop && hoop.ready); }
       var s = stars[id]; if (!s || !s.N || !s.q.done()) { return false; } if (!s.q.check()) { fall(); return false; } return true;
     }
     function fall() { dead = true; if (api.onlost) { api.onlost(); } }
-    /* o：{ C: 停靠时镜头的三根轴, spin, t, R, cx, cy: 半径和球心（像素，左下角为原点）, w, h: 画多大, land: 降到低空的程度 0–1, W, H: 整个画面, fly: 低空飞过了多少度, dt }。
-       画在画布左下角，返回画布；取用时从 (0, cv.height - h) 开始 */
-    function globe(id, o) {
-      if (!ready(id)) { return null; } var s = stars[id], q = s.q, unit = 0, u = view(id, o), w = Math.ceil(o.w), h = Math.ceil(o.h); size(w, h);
-      s.soft = Math.max(0, (s.soft || 0) - (o.dt || .016) * 2.4); u.uLod = s.soft; // 换上更清楚的一份时，是慢慢变清楚，不是跳一下
-      var edge = SKY[id].kind === 'ROCK' && o.land > 0 && canvasFor(); gl.bindFramebuffer(gl.FRAMEBUFFER, edge ? edge.f : null); gl.viewport(0, 0, w, h); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, w, h); gl.useProgram(q.p);
-      function tex(name, kind, t) { if (!q.u[name]) { return; } gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(kind, t || null); gl.uniform1i(q.u[name], unit); unit += 1; }
-      tex('tC', gl.TEXTURE_CUBE_MAP, s.tex.C); tex('tG', gl.TEXTURE_CUBE_MAP, s.tex.G); tex('tU', gl.TEXTURE_CUBE_MAP, s.tex.U); tex('tF', gl.TEXTURE_CUBE_MAP, s.tex.flow); tex('tK', gl.TEXTURE_CUBE_MAP, s.tex.cloud); tex('tN', gl.TEXTURE_3D, noise); tex('tR', gl.TEXTURE_2D, s.tex.ra); tex('tH', gl.TEXTURE_2D, s.tex.hoop);
-      Object.keys(u).forEach(function (k) { var l = q.u[k], v = u[k]; if (!l) { return; } if (typeof v === 'number') { gl.uniform1f(l, v); } else if (v.length === 9) { gl.uniformMatrix3fv(l, false, v); } else { gl['uniform' + v.length + 'fv'](l, v); } });
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      if (edge) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.useProgram(edge.q.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, edge.t); gl.uniform1i(edge.q.u.t, 0); gl.drawArrays(gl.TRIANGLES, 0, 3); }
-      gl.disable(gl.SCISSOR_TEST); return cv;
-    }
-    var side = null, sideQ = null;
-    function canvasFor() { // 低空时先画到一张贴图上，顺完边缘再画到画布
-      sideQ = sideQ || program(EDGE_FS); if (!sideQ.done() || !sideQ.check()) { return null; } if (side && side.w === cv.width && side.h === cv.height) { return side; }
-      if (side) { gl.deleteTexture(side.t); gl.deleteFramebuffer(side.f); } side = { q: sideQ, w: cv.width, h: cv.height, t: gl.createTexture(), f: gl.createFramebuffer() }; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, side.t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, side.w, side.h);
-      ['MIN_FILTER', 'MAG_FILTER'].forEach(function (k) { gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + k], gl.LINEAR); }); ['WRAP_S', 'WRAP_T'].forEach(function (k) { gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + k], gl.CLAMP_TO_EDGE); }); gl.bindFramebuffer(gl.FRAMEBUFFER, side.f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, side.t, 0); return side;
-    }
-
-"""+s[j:]
+"""+open(G+'plate.js').read()+open(G+'grow.js').read()+"\n"+s[j:]
+r("  // 抗锯齿：低空时",open(G+'growfs.js').read()+"  // 抗锯齿：低空时")
+r("  // 抗锯齿：低空时",open(G+'platefs.js').read()+"  // 抗锯齿：低空时")
 r("function loadRing(cfg) { // cfg：{ c: 环面贴图, b: 方块, most: 每段最多画多少块 }","function loadRing(lv) {")
 r("Promise.all([grab(cfg.c), window.fetch(cfg.b).then(function (r) { if (!r.ok) { throw new Error(cfg.b); }","Promise.all([grab(DIR + 'ring-2.webp'), get(DIR + 'ring-b.bin').then(function (r) {")
 r("q.n = Math.min(Math.floor(v[1].byteLength / 10), cfg.most || 9e9);","q.n = Math.floor(v[1].byteLength / 10); q.most = [1800, 3600, 6400][lv];")
 r("return rest().then(function () { if (q.prog.check() && q.blur.check() && q.mix.check()) { q.ready = true; } else { dead = true; if (api.onlost) { api.onlost(); } } });","var look = function () { if (dead || hoop !== q) { return null; } if (![q.prog, q.blur, q.mix].every(function (p) { return p.done(); })) { return new Promise(function (ok) { window.setTimeout(ok, 40); }).then(look); } if (q.prog.check() && q.blur.check() && q.mix.check()) { q.ready = true; } else { fall(); } return null; }; return rest().then(look);")
-r("function drawRing(n, cam) {","function ring(n, o) { // n：边长（像素）；o：{ C: 镜头三根轴怎么转 turn(v), spin, t }")
-r("var q = hoop; if (dead || !q || !q.ready) { return null; } n = Math.ceil(n / 8) * 8; var room = Math.ceil(n / 256) * 256; size(n, n);","var q = hoop, cam; if (dead || !q || !q.ready) { return null; } cam = ringView(o); n = Math.ceil(n / 8) * 8; var room = Math.ceil(n / 256) * 256; size(n, n);")
-r("gl.viewport(0, 0, room, room); gl.clearColor","gl.viewport(0, 0, room, room); gl.scissor(0, 0, room, room); gl.clearColor")
-r("gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, Math.min(q.n, cam.most || 9e9) * 24);","gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, Math.min(q.n, Math.ceil(q.most * Math.min(1, .25 + n / 1000))) * 24);")
+i=s.index("    // cam：{ e: 镜头位置"); j=s.index("    var api = { ring: loadRing"); s=s[:i]+open(G+'platering.js').read()+s[j:]
+r("uniform float uK,uSpin,uPart;","uniform float uK,uSpin,uPart;uniform int uFrom;"); r("vH=fract(float(gl_InstanceID/24)*.61803","vH=fract(float(gl_InstanceID/24+uFrom)*.61803")
 i=s.index("    var api = { ring: loadRing"); j=s.index("return ",s.index("\n",i))
 print(s[i:j][:900])
 s=s[:i]+"""    function keep(ids) { // 只留用得着的，其余的显存还回去
-      Object.keys(stars).forEach(function (id) { if (ids.indexOf(id) < 0) { drop(id); } });
-      if (hoop && ids.indexOf('ring') < 0) { var q = hoop; hoop = null; Object.keys(q.tex).forEach(function (k) { gl.deleteTexture(q.tex[k]); }); if (q.vao) { gl.deleteVertexArray(q.vao); gl.deleteBuffer(q.buf); } if (bufs) { [bufs.ms, bufs.a, bufs.s1, bufs.s2, bufs.w1, bufs.w2].forEach(scrap); bufs = null; } }
+      Object.keys(stars).forEach(function (id) { if (ids.indexOf(id) < 0) { drop(id); lose(id); } });
+      if (hoop && ids.indexOf('ring') < 0) { var q = hoop; hoop = null; Object.keys(q.tex).forEach(function (k) { gl.deleteTexture(q.tex[k]); }); if (q.vao) { gl.deleteVertexArray(q.vao); gl.deleteBuffer(q.buf); } if (bufs) { Object.keys(bufs).forEach(function (k) { strike(bufs[k]); }); bufs = null; } lose('ring'); }
     }
-    var api = { gl: gl, canvas: cv, load: load, ready: ready, keep: keep, globe: globe, ring: ring, stars: stars, name: (function () { var x = gl.getExtension('WEBGL_debug_renderer_info'); return x ? String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; }()), ok: function () { return !dead; }, finish: function () { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); }, error: '', onlost: null };
+    var api = { gl: gl, canvas: cv, load: load, ready: ready, keep: keep, globe: globe, ring: ring, enrol: enrol, develop: develop, ringDevelop: ringDevelop, late: function (v) { meter.late = v; }, fit: size, meter: meter, sets: sets, stars: stars, name: (function () { var x = gl.getExtension('WEBGL_debug_renderer_info'); return x ? String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; }()), ok: function () { return !dead; }, finish: function () { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); }, error: '', onlost: null };
     """+s[j:]
 r("var b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);","var b = q.buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);")
 r("if (dead || !api) {","if (dead || !api) {",0) if False else None
@@ -188,4 +182,9 @@ i=s.index("/*"); s="""/*
  */
 """+s[s.index("(function (window) {"):]
 s=re.sub(r"(?m)^    // cfg.*\n","",s)
+# 歌的星球：参数从配方来；sink：低空时镜头往上抬，地平线往下沉多少（占屏幕高的比例）；hx：星球在画面里靠左多少
+r("uDusk: q.dusk || [1, .5, .28],","uDusk: q.dusk || [1, .5, .28], uNight: q.night || 0, uTint: q.tint || [.8, .86, .92],")
+r("uSun: unit(see(unit(q.sun))),","uSun: unit(g && g.sun && L ? blend(see(unit(q.sun)), g.sun, L) : see(unit(q.sun))),")
+r("u.uP = [mix(o.cx, o.W / 2, L), mix(o.cy, o.H / 2, L)]; u.uPx","u.uP = [mix(o.cx, o.W * (o.W < o.H * .8 ? .5 : g.hx || .5), L), mix(o.cy, o.H / 2, L) - (o.sink || 0) * o.H * L]; u.uPx")
+r("if (id === 'ring') { return loadRing(lv); }","if (id === 'ring') { return loadRing(lv); } if (SKY[id] && SKY[id].song) { return grow(id, lv); }")
 open(ROOT+'js/planet.js','w').write(s)

@@ -1,0 +1,4 @@
+// 日报页：node daily.cjs 名 宽 高 日期 滚动位置…
+const F=require('./film.cjs'),L=require('./lib.cjs');(async()=>{const [name,w,h,day,...ys]=process.argv.slice(2);const f=await F.boot({url:'/daily/'+(day==='-'?'':'#'+day),w:+w,h:+h,dpr:1});
+await f.p.waitForFunction(()=>{const s=window.AwayVoyage.state();return s.land===1&&(s.sizes||[]).some(v=>+v.split(':')[1]>=1024)},null,{timeout:45000,polling:300}).catch(async()=>console.log('没等到',JSON.stringify(await f.p.evaluate(()=>window.AwayVoyage.state()))));
+await f.p.waitForTimeout(500);await f.freeze();await f.run(170);console.log(JSON.stringify(await f.p.evaluate(()=>window.AwayVoyage.state())).slice(0,300));for(const y of ys){await f.p.evaluate(y=>scrollTo({top:y,behavior:'instant'}),+y);await f.run(60);await f.p.screenshot({path:L.S+'/'+name+'-'+y+'.png'})}await f.end()})();

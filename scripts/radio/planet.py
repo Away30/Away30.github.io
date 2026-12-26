@@ -95,6 +95,13 @@ def hoop(c, path):
     Image.fromarray(np.dstack([u8(col), u8(den)]), 'RGBA').save(path, quality=72, alpha_quality=80, method=6); r = np.linspace(0, 1, 48)
     return [a, b] + [round(float(v), 2) for v in at(r)]
 
+def recipe(c):
+    """给显卡用的那份配方：js/planet.js 照着它现场长出更细的贴面。m、g、h：地形的平均高度、压低的倍数、最低最高"""
+    global NEAR
+    was, NEAR = NEAR, True; d = faces(192); flat = {**c, 'cloud': None}; flat.pop('cloud'); _, geo, hn, _, _ = surface(flat, d); NEAR = was
+    g = {'gas': 0, 'ocean': .18, 'ice': .2, 'lava': .16, 'rock': .2, 'dune': .1}[c['kind']]; h = hn / c.get('bump', 1.)
+    return {**{k: v for k, v in c.items() if k not in ('id', 'ring', 'light', 'sun', 'tilt')}, 'm': round(float(h.mean()), 5), 'g': g, 'h': [round(min(float(geo.min()), -1e-3) - 5e-4, 4), round(max(float(geo.max()), 1e-3) + 5e-4, 4)]}
+
 def bake(c):
     d = faces(N); col, geo, hn, emi, hue = surface(c, d); na, nb = normals(d, hn); lo, hi = min(float(geo.min()), -1e-3), max(float(geo.max()), 1e-3); f = os.path.join(OUT, c['id'])
     Image.fromarray(grid(u8(col))).save(f + '-c-s.webp', quality=80, method=6)
@@ -104,6 +111,7 @@ def bake(c):
     q['w'] = round(10 / (min(.40, .485 / rg.get('r', [1.38, 2.05])[1]) if rg else .40), 2); q['ax'] = [round(float(np.arcsin(rg['inc'] if 'inc' in rg else .28)), 3), -rg.get('rot', -.32)] if rg else [.25, round(-c.get('tilt', .35), 3)]
     sun = c.get('sun', [1.18, 1.08, .96]); q['col'] = [round((v / max(sun)) ** 2, 3) for v in sun]
     if c.get('city'): q['night'] = .94
+    q['r'] = recipe(c)
     if rg: q['ra'] = hoop(c, f + '-h.webp')
     p = os.path.join(OUT, 'planets.json')
     with open(os.path.join(tempfile.gettempdir(), "radio-planets.lock"), "w") as k: # 几个进程一起跑时排队写
@@ -111,7 +119,14 @@ def bake(c):
         open(p, 'w').write('{\n' + ',\n'.join(json.dumps(i) + ':' + json.dumps(J[i], separators=(',', ':')) for i in J) + '\n}\n')
     print(c['id'], '高度', q['h'], '共', sum(os.path.getsize(f + x) for x in ('-c-s.webp', '-g-s.webp', '-h.webp') if os.path.exists(f + x)) // 1024, 'KB', flush=True)
 
+def only_recipes():
+    p = os.path.join(OUT, 'planets.json'); J = json.load(open(p))
+    for c in SPEC:
+        if c['id'] in J: J[c['id']]['r'] = recipe(c)
+    open(p, 'w').write('{\n' + ',\n'.join(json.dumps(i) + ':' + json.dumps(J[i], separators=(',', ':')) for i in J) + '\n}\n')
+
 if __name__ == '__main__':
     SPEC = json.load(open(os.path.join(HERE, 'planets.json'))); os.makedirs(OUT, exist_ok=True)
+    if sys.argv[1:] == ['--recipe']: only_recipes(); sys.exit()  # 只更新配方，不重做贴面
     for c in SPEC:
         if len(sys.argv) < 2 or c['id'] in sys.argv[1:]: bake(c)
