@@ -271,15 +271,26 @@
       S.h.classList.toggle('co-year', on >= 0); S.sub.textContent = (on < 0 ? all.length : items.length) + ' 篇'; S.mark(on + (whole ? 1 : 0)); if (on < 0) { S.h.textContent = '归档'; }
     }
     function go(i, now) {
-      if (i === on && !now) { return; } was = (years[on] || years[i] || years[0]).y; on = i; roll = now ? 9 : 0; inn = now && !live ? 1 : 0; S.box.classList.toggle('co-all', i < 0); fill(); if (S.tall && S.g && !now) { S.fit(); } if (!now) { put(on < 0 ? '/archives/' : '/archives/' + years[on].y + '/'); }
+      if (i === on && !now) { return; } was = (years[on] || years[i] || years[0]).y; on = i; roll = now ? 9 : 0; inn = now && !live ? 1 : 0; S.box.classList.toggle('co-all', i < 0); fill();
+      if (!now && S.g && (S.tall || S.short || S.W < 920 || S.vh < 540)) {
+        S.fit();
+        if (S.short && window.scrollY) { window.scrollTo({top:0, behavior:'instant'}); }
+      } if (!now) { put(on < 0 ? '/archives/' : '/archives/' + years[on].y + '/'); }
       if (live) { V.era(map, on < 0 ? 'years' : years[on].id, now && first && !V.state().busy); } first = false;
     }
     S.before = function () { // 竖屏：名单在星球下面，一年十篇以内都排得下
-      S.box.style.minHeight = S.tall && on >= 0 ? Math.max(S.vh, S.vh * .30 + S.W * .49 + (Math.min(10, years[on].list.length) * 48 + 150) * S.k) + 'px' : '';
+      // 窄横屏在年份下方排一段短弧，给顶栏、年份和换年按钮各留一行。
+      S.short = !S.tall && (S.W < 920 || S.vh < 540) && on >= 0;
+      S.box.classList.toggle('co-short', S.short);
+      S.box.style.minHeight = S.short ? Math.max(S.vh, 192 + Math.min(9,items.length)*42) + 'px' : S.tall && on >= 0 ? Math.max(S.vh, S.vh * .30 + S.W * .49 + (Math.min(10, years[on].list.length) * 48 + 150) * S.k) + 'px' : '';
     };
     S.layout = function () {
       D = V ? V.disc('moon') : [S.W * .735, S.vh * .47, S.vh * .4]; var k = S.k;
       S.nav.style.top = S.tall ? (D[1] + D[2] + 14 * k).toFixed(0) + 'px' : ''; if (S.tall) { var top = D[1] + D[2] + 78 * k, low = S.H - 48 * k, r = 900 * k; A = { x: 34 * k - r, y: (top + low) / 2, r: r, dir: 1, gap: 48 * k, half: Math.max(2, Math.floor((low - top) / 48 / k / 2)) }; } else { A = { x: D[0], y: D[1], r: D[2] * 1.165, dir: -1, gap: 58 * k }; A.half = Math.max(2, Math.floor(.80 * A.r / A.gap)); }
+      if (S.short) {
+        var left = Math.max(25, S.x0);
+        A = { x: left - 1390, y: (128 + S.H - 64) / 2, r: 1400, dir: 1, gap: 42, half: 4 };
+      }
       A.step = A.gap / A.r; if (R.want === null) { R.mid(); }
     };
     function spin(i) { // 总览里第 i 年的位置：最近的一年最大，越早越往里收
@@ -299,6 +310,7 @@
       });
       S.sub.style.opacity = on < 0 ? 1 : sm(0, .5, roll); var turning = R.step(d); if (on < 0) { return z < 1; }
       var sw = sm(0, .9, inn), big = R.long(), w = (S.tall ? (R.half() + .7) * A.step : 1.05) * sw, at2 = function (a, r) { return [A.x + A.dir * Math.cos(a) * r, A.y + Math.sin(a) * r]; };
+      if (S.short) { w = Math.min(w, (Math.min(A.half, (items.length - 1) / 2) + .55) * A.step); }
       if (sw > 0) { // 刻度圈
         g.strokeStyle = '#e6eff3'; g.lineWidth = 1; g.globalAlpha = .42; g.beginPath(); for (var i = 0; i <= 60; i += 1) { var p = at2(mix(-w, w, i / 60), A.r); g[i ? 'lineTo' : 'moveTo'](p[0], p[1]); } g.stroke();
         for (var m = -60; m <= 60; m += 1) { var a = (m / 4 - (R.off - Math.floor(R.off))) * A.step; if (Math.abs(a) > w || m % 4) { continue; } var p1 = at2(a, A.r), p2 = at2(a, A.r - 5); g.globalAlpha = .4 * (1 - Math.pow(Math.abs(a) / (w || 1), 2)); g.beginPath(); g.moveTo(p1[0], p1[1]); g.lineTo(p2[0], p2[1]); g.stroke(); }
@@ -306,7 +318,7 @@
       }
       items.forEach(function (n, i) {
         var a = (i - R.off) * A.step, near = Math.abs(i - R.off) / (R.half() + .4), s = sm(0, .45, inn - .25 - Math.min(9, Math.abs(i - (big ? R.off : 0))) * .07), al = s * (big ? Math.max(0, 1 - Math.pow(near, 2.4)) : 1); show(n, al); if (al < .03) { return; }
-        var p = at2(a, A.r), hot = n.matches(':hover, :focus-visible'), free = S.tall ? S.W - p[0] - 38 * k : p[0] - 24 * k - S.x0 - (p[1] < 268 * k ? 330 * k : 0); n.style.maxWidth = Math.max(120, free).toFixed(0) + 'px';
+        var p = at2(a, A.r), hot = n.matches(':hover, :focus-visible'), free = S.short ? Math.min(S.W * .46, D[0] - D[2]) - p[0] - 20 : S.tall ? S.W - p[0] - 38 * k : p[0] - 24 * k - S.x0 - (p[1] < 268 * k ? 330 * k : 0); n.style.maxWidth = Math.max(120, free).toFixed(0) + 'px';
         n.style.transform = 'translate(' + (p[0] + A.dir * (22 * k + (1 - s) * 26)).toFixed(1) + 'px,' + (p[1] - 22).toFixed(1) + 'px)' + (A.dir < 0 ? ' translateX(-100%)' : '') + ' scale(' + (big ? 1.08 - .2 * Math.min(1, near) : 1).toFixed(3) + ')'; S.star(p[0], p[1], (hot ? 5 : 3.4) * s * (S.tall ? .85 : 1), al, hot ? '255,190,120' : '190,220,240');
       });
       return roll < 1.2 || inn < 1.6 || turning;

@@ -3,6 +3,7 @@
  * 前两篇只搬动和包裹原有节点，不改一个字；格式认不出来、样式没加载到、没有脚本时，看到的都是原页面。
  * 标签、归档、分类、talking、关于的排版在 js/columns.js、css/columns.css。
  * 星球电台和日报是单独的两页，代码在 js/radio.js、css/radio.css，这里只负责换页时叫它。
+ * 首页从原文章卡提取标题、日期和链接。留言板在 js/board.js。两者的样式都在 css/pages.css。
  * 由 js/cyberpunk.js 加载；站内换页后 js/voyage.js 再调用一次 AwayPages.run()。
  */
 (function () {
@@ -368,12 +369,227 @@
     });
   }
 
+  // 留言板：一叠金属卡放在原来的评论区上面，见 js/board.js
+  function guests(box) { if (window.AwayBoard && !document.querySelector('.pk-host')) { window.AwayBoard.run(box, alive); } }
+
   // 光标附近的边框发亮（有鼠标的设备）
   if (matchMedia('(hover: hover)').matches) {
     document.addEventListener('pointermove', function (e) {
       Array.prototype.forEach.call(document.querySelectorAll('.ap-radio, .ap-main, .ap-all .ap-song'), function (n) { var r = n.getBoundingClientRect(); if (e.clientY > r.top - 260 && e.clientY < r.bottom + 260) { n.style.setProperty('--gx', (e.clientX - r.left).toFixed(0) + 'px'); n.style.setProperty('--gy', (e.clientY - r.top).toFixed(0) + 'px'); } });
     }, { passive: true });
   }
+
+  // 首页环绕轨道。只读原列表，滚动位置由浏览器和站内导航共同保存。
+  function homeWhenReady(board) {
+    var root = document.documentElement, ready = false, done = false;
+    function start() {
+      if (done || !ready || !board.isConnected || !root.classList.contains('voyage-on') ||
+          !window.AwayVoyage || !window.AwayVoyage.focusHome || !window.CSS || !CSS.supports('position', 'sticky') || !CSS.supports('overflow', 'clip')) { return; }
+      done = true;
+      homeOrbit(board, window.AwayVoyage);
+    }
+    window.addEventListener('voyageready', start);
+    alive.push(function () { done = true; window.removeEventListener('voyageready', start); });
+    var s = style();
+    if (s.ready) { ready = true; start(); } else { s.then(function () { ready = true; start(); }, function () {}); }
+  }
+  function homeOrbit(board, V) {
+    var root = document.documentElement, cards = Array.from(board.querySelectorAll('.index-card'));
+    var posts = cards.map(function (card) {
+      var a = card.querySelector('.index-header a'), t = card.querySelector('time');
+      if (!a || !t || !a.getAttribute('href')) { return null; }
+      return { title: a.textContent.trim(), href: a.getAttribute('href'), date: t.dateTime.slice(0, 10) };
+    });
+    if (posts.length < 2 || posts.some(function (p) { return !p; }) || board.querySelector('.oh-stage')) { return; }
+    var count = posts.length, last = count - 1, stage = el('section', 'oh-stage ap-ui');
+    stage.setAttribute('aria-label', '文章');
+    var arrow = '<svg viewBox="0 0 42 20" aria-hidden="true"><path d="M1 10h39m-9-9 9 9-9 9"/></svg>';
+    stage.innerHTML = '<svg class="oh-map" aria-hidden="true"><path class="oh-shadow"/><path class="oh-rail"/><path class="oh-cross"/><path class="oh-lead"/></svg>' +
+      '<div class="oh-points" aria-hidden="true"></div>' +
+      '<div class="oh-copy"><div class="oh-count"><span></span><i></i><span></span></div>' +
+      '<div class="oh-post" aria-live="polite" aria-atomic="true"><h2><a><span></span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 18 17 3M4 3h13v13"/></svg></a></h2><time></time></div></div>' +
+      '<div class="oh-nav"><button type="button" class="oh-arrow" aria-label="上一篇">' + arrow + '</button>' +
+      '<div class="oh-jumps"></div><button type="button" class="oh-arrow" aria-label="下一篇">' + arrow + '</button></div>' +
+      '<button type="button" class="oh-top" aria-label="回到页首"><svg viewBox="0 0 24 28" aria-hidden="true"><path d="M12 26V5m-8 8 8-8 8 8M3 1h18"/></svg></button>';
+    function q(sel) { return stage.querySelector(sel); }
+    function two(i) { return String(i).padStart(2,'0'); }
+    var lead = q('.oh-lead'), copy = q('.oh-copy'), num = q('.oh-count span'), title = q('a'), label = q('a span'), date = q('time'), post = q('.oh-post');
+    var prev = q('.oh-arrow'), next = q('.oh-arrow:last-child'), pins = [], ticks = [], map = q('.oh-map'), points = q('.oh-points');
+    prev.firstChild.style.transform = 'scaleX(-1)';
+    q('.oh-count span:last-child').textContent = two(count);
+    posts.forEach(function (entry, i) {
+      var pin = el('button','oh-pin'), tick = el('button');
+      pin.type = tick.type = 'button'; pin.tabIndex = -1;
+      pin.appendChild(txt('span','',two(i+1))); pin.title = tick.title = entry.title; tick.setAttribute('aria-label', two(i+1) + ' ' + entry.title);
+      points.appendChild(pin); q('.oh-jumps').appendChild(tick); pins.push(pin); ticks.push(tick);
+      tick.onclick = function () { goTo(i); };
+      pin.onclick = function () { if (i === active) { title.click(); } else { goTo(i); } };
+    });
+    var top, step, h, w, tall, active = -1, frame = 0, settling = 0, goal = null, ended = false, view;
+    var banner = document.getElementById('banner') || root;
+    var lastAngle, labelsVisible;
+    var tau = Math.PI * 2;
+    function smooth(x) { x = clamp(x, 0, 1); return x*x*(3-2*x); }
+    function at(angle) {
+      var dx = -view.a * Math.cos(angle), dy = view.b * Math.sin(angle);
+      return [view.x + view.c * dx + view.s * dy, view.y - view.s * dx + view.c * dy];
+    }
+    function pt(p) { return p[0].toFixed(2) + ' ' + p[1].toFixed(2); }
+    function arc(start, end) {
+      var d = 'M' + pt(at(start));
+      for (var i=1; i<=96; i++) { d += 'L' + pt(at(start + (end-start)*i/96)); }
+      return d;
+    }
+    function layout() {
+      // 旋转屏幕时，继续显示正在读的那一篇。
+      var keep = w && w !== root.clientWidth && scrollY >= top - 1 && scrollY <= top + last*step + h*.2;
+      w = root.clientWidth; h = stage.clientHeight;
+      tall = w/h < 1.08;
+      lastAngle = undefined;
+      stage.classList.toggle('oh-tall', tall);
+      top = board.getBoundingClientRect().top + scrollY;
+      step = Math.round(clamp(h * (tall ? .39 : .43), 215, 490));
+      board.style.height = (h + last * step + Math.round(.20*h)) + 'px';
+      if (keep) { scrollTo({ top: top + active*step, behavior: 'instant' }); }
+      var tilt = (tall ? 36 : 24)*Math.PI/180;
+      var r = tall ? Math.min(w*.382, h*.199) : Math.min(w*.252, h*.437);
+      view = { x: w*(tall ? .55 : .72), y: h*(tall ? .321 : .532), r:r,
+        a:r*(tall ? 1.42 : 1.57), b:r*.53, c:Math.cos(tilt), s:Math.sin(tilt) };
+      var edge = Math.acos(Math.sqrt((r*r-view.b*view.b)/(view.a*view.a-view.b*view.b)));
+      q('.oh-rail').setAttribute('d', arc(0, Math.PI));
+      q('.oh-shadow').setAttribute('d', arc(-edge, 0) + arc(Math.PI, Math.PI+edge));
+      var d = '';
+      for (var j=0; j<100; j++) {
+        var a = j*tau/100, m = at(a), n = at(a+.0001);
+        if (Math.sin(a)<0 && Math.hypot(m[0]-view.x,m[1]-view.y)<r+3) { continue; }
+        var angle = Math.atan2(n[1]-m[1], n[0]-m[0]), len = j%5===0 ? 5 : 1.8;
+        d += 'M'+pt(m)+'l'+pt([-Math.sin(angle)*len,Math.cos(angle)*len]);
+      }
+      q('.oh-cross').setAttribute('d',d);
+      var start = at(0), edgeX = copy.offsetLeft, bottom = h*.653;
+      if (tall) {
+        d = 'M'+pt(start)+'L'+pt([start[0]+h*.063,h*.55])+'H'+(w*.61);
+      } else {
+        var bend = Math.min(start[0] - w*.04, w*.29);
+        d = 'M'+edgeX+' '+bottom+'H'+bend+'L'+pt(start);
+      }
+      lead.setAttribute('d',d);
+      // 将字母和汉字混排的标题连同右上角箭头一起量，防止长标题撞上星球。
+      var measure = q('h2').cloneNode(false);
+      measure.style.cssText = 'position:absolute;white-space:nowrap;visibility:hidden;width:max-content';
+      var spans = posts.map(function (p) { var n = txt('div','',p.title); n.style.width = 'max-content'; measure.appendChild(n); return n; });
+      copy.appendChild(measure);
+      var base = parseFloat(getComputedStyle(measure).fontSize), room = copy.clientWidth;
+      spans.forEach(function (n,j) { posts[j].scale = clamp((room - 3)/(n.offsetWidth + .84*base), .63, 1); });
+      measure.remove();
+      if (active >= 0) { title.style.setProperty('--fit', posts[active].scale); }
+      render();
+    }
+    function select(i) {
+      if (i === active) { return; }
+      var p = posts[i];
+      active = i; num.textContent = two(i+1); label.textContent = p.title;
+      title.style.setProperty('--fit', p.scale);
+      title.href = p.href; date.dateTime = p.date; date.textContent = p.date.replace(/-/g,'.');
+      prev.disabled = i === 0; next.disabled = i === last;
+      pins.forEach(function (b,j) {
+        [b,ticks[j]].forEach(function (n) { if (i === j) { n.setAttribute('aria-current','true'); } else { n.removeAttribute('aria-current'); } });
+      });
+    }
+    function render() {
+      frame = 0; if (ended) { return; }
+      // 先读滚动位置。换标题以后再读 scrollY 会让浏览器当场重新排版。
+      var offset = window.scrollY, y = offset - top, into = smooth((offset/top-.09)/.88);
+      var progress = clamp(y/step,0,last), i = Math.round(progress), d = progress-i;
+      var idx = still.matches ? i : Math.floor(progress)+smooth((progress%1-.13)/.74);
+      var entering = smooth((y/h+.44)/.41), leaving = smooth((y-step*last-h*.2)/Math.min(h*.15,110));
+      var show = entering*(1-leaving);
+      select(i);
+      view.k = still.matches ? +(into>.5) : into;
+      view.shade = leaving*.69;
+      banner.style.setProperty('--oh-hero', String(1-smooth((offset/top-.24)/.48)));
+      banner.style.setProperty('--oh-hint', String(1-smooth(offset/top*4)));
+      stage.style.setProperty('--oh-in', String(entering));
+      V.focusHome(view);
+      copy.style.opacity = String(entering);
+      post.style.opacity = still.matches ? '1' : String(1-.85*smooth((Math.abs(d)-.2)/.3));
+      post.style.transform = 'translateY('+(still.matches ? 0 : -d*Math.abs(d)*100)+'px)';
+      map.style.opacity = points.style.opacity = String(show);
+      lead.style.opacity = String(.9*(1-smooth(Math.abs(idx-i)*7)));
+      map.style.transform = points.style.transform = 'translateY(' + (Math.min(0,y)+Math.max(0,y-step*last-h*.2))+'px)';
+      if (show < .01) { points.style.display = 'none'; return; }
+      points.style.display = '';
+      // 轨道进出场时整层平移，只有角度或标签显隐变化才重算七个落点。
+      if (lastAngle === idx && labelsVisible === (show >= .1)) { return; }
+      lastAngle = idx; labelsVisible = show >= .1;
+      pins.forEach(function (b,j) {
+        var a = (j-idx)*tau/count, pos = at(a), depth = Math.sin(a);
+        var k = depth>=0 ? 1 : smooth((Math.hypot(pos[0]-view.x,pos[1]-view.y)/view.r-.99)*12);
+        b.style.transform = 'translate3d('+pos[0]+'px,'+pos[1]+'px,0) scale('+(1+.16*depth)+')';
+        b.style.opacity = String(k*(depth < 0 ? .8 : 1));
+        b.firstChild.style.visibility = k < .99 || pos[0]>w-13 || pos[0]<13 || pos[1]<86 || show<.1 ? 'hidden' : 'inherit';
+        b.style.visibility = k < .1 ? 'hidden' : 'visible';
+      });
+    }
+    function goTo(i) {
+      if (ended || i < 0 || i > last) { return; }
+      goal = i;
+      scrollTo({top: Math.round(top+i*step),behavior:still.matches ? 'instant' : 'smooth'});
+    }
+    function move(by) { goTo((goal === null ? active : goal)+by); }
+    var origin = null;
+    function scroll() {
+      if (origin === null) { origin = active; }
+      if (!frame) { frame = requestAnimationFrame(render); }
+      clearTimeout(settling);
+      settling = setTimeout(function () {
+        var d = (scrollY-top)/step, target = Math.round(d);
+        // 滚轮单格的距离经常小于半篇。保留原生滚动与惯性，只在停下后对齐。
+        if (d > 0 && d < last && goal === null && target === origin && Math.abs(d-origin) > .115) {
+          target += d > origin ? 1 : -1;
+        }
+        goal = origin = null;
+        if (d >= 0 && d <= last && Math.abs(d-target)>.02 && !still.matches) { goTo(target); }
+      },180);
+    }
+    function keys(e) {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
+          e.target.closest('input,textarea,select,[contenteditable],.modal,#navbar') ||
+          scrollY < top - .2*h || document.querySelector('.modal.show')) { return; }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); move(e.key==='ArrowLeft' ? -1 : 1); }
+    }
+    var drag;
+    function begin(e) { drag = e.touches.length === 1 ? e.touches[0] : null; }
+    function end(e) {
+      if (!drag || e.touches.length) { return; }
+      var x = e.changedTouches[0].clientX-drag.clientX, y = e.changedTouches[0].clientY-drag.clientY;
+      if (Math.abs(x)>48 && Math.abs(x)>Math.abs(y)*1.6) { move(x < 0 ? 1 : -1); }
+      drag = null;
+    }
+    prev.onclick = function () { move(-1); }; next.onclick = function () { move(1); };
+    q('.oh-top').onclick = function () { scrollTo({top:0,behavior:still.matches?'instant':'smooth'}); };
+    stage.addEventListener('touchcancel',function () { drag = null; });
+    stage.addEventListener('touchstart',begin,{passive:true}); stage.addEventListener('touchend',end,{passive:true});
+    var down = document.querySelector('.scroll-down-bar');
+    function enter(e) { e.preventDefault(); e.stopPropagation(); goTo(0); }
+    if (down) { down.addEventListener('click',enter,true); }
+    // 发布后缓存可能短暂混用两版文件。旧样式没有轨道规则时继续使用原列表。
+    board.appendChild(stage);
+    if (getComputedStyle(stage).position !== 'sticky') {
+      stage.remove(); if (down) { down.removeEventListener('click',enter,true); }
+      return;
+    }
+    root.classList.add('oh-on'); layout();
+    window.addEventListener('resize',layout); window.addEventListener('scroll',scroll,{passive:true}); window.addEventListener('keydown',keys);
+    alive.push(function () {
+      ended = true; clearTimeout(settling); cancelAnimationFrame(frame);
+      window.removeEventListener('resize',layout); window.removeEventListener('scroll',scroll); window.removeEventListener('keydown',keys);
+      if (down) { down.removeEventListener('click',enter,true); }
+      banner.style.removeProperty('--oh-hero'); banner.style.removeProperty('--oh-hint');
+      root.classList.remove('oh-on'); V.focusHome(null); stage.remove(); board.style.height = '';
+    });
+  }
+
 
   var styled = null;
   function style() { // 样式到了才换装，否则会闪一下没样式的样子；加载失败就不换
@@ -386,9 +602,12 @@
   }
   function run() {
     alive.splice(0).forEach(function (f) { f(); }); // 收掉上一页的监听和动画
+    if (/^\/(?:index\.html)?$/.test(location.pathname) && document.querySelector('#board .index-card')) {
+      homeWhenReady(document.getElementById('board')); return;
+    }
     if (window.AwayColumns && window.AwayColumns.run(alive)) { return; } // 标签、归档、分类、talking、关于
     if (document.querySelector('.ra') && window.AwayRadio) { window.AwayRadio.run(alive); return; } if (document.querySelector('.np') && window.AwayDaily) { window.AwayDaily.run(alive); return; }
-    var path = decodeURIComponent(window.location.pathname), dress = /^\/voyage\//.test(path) ? route : /电影票根/.test(path) ? films : /歌词集/.test(path) ? lyrics : null, body = document.querySelector(dress === route ? '.hc' : '.markdown-body');
+    var path = decodeURIComponent(window.location.pathname), dress = /^\/voyage\//.test(path) ? route : /^\/board\//.test(path) ? guests : /电影票根/.test(path) ? films : /歌词集/.test(path) ? lyrics : null, body = document.querySelector(dress === route ? '.hc' : dress === guests ? '#comments' : '.markdown-body');
     if (!body || !dress || /\b(ap-|hc-live)/.test(body.className)) { return; }
     var go = function () { if (body.isConnected) { dress(body); } }, s = style();
     if (s.ready) { go(); } else { s.then(go, function () { /* 保持原页面 */ }); }
@@ -396,5 +615,5 @@
   function booted() { // 原站给标题加锚点图标时只认正文的直接子元素，歌名和片名已经包进别的盒子，这里补上
     if (window.anchors && document.querySelector('.ap-lyrics, .ap-films')) { window.anchors.add('.ap-air h2, .ap-air h3, .ap-main h2'); }
   }
-  window.AwayPages = { run: run, booted: booted }; ['/js/columns.js', '/js/sky.js', '/js/daily.js', '/js/radio.js'].forEach(function (u) { var own = el('script'); own.src = u; own.async = false; document.body.appendChild(own); }); run(); style().catch(function () { /* 保持原页面 */ }); // 样式先下载好，从别的栏目飞过来时不用等
+  window.AwayPages = { run: run, booted: booted }; ['/js/columns.js', '/js/sky.js', '/js/daily.js', '/js/radio.js', '/js/board.js'].forEach(function (u) { var own = el('script'); own.src = u; own.async = false; document.body.appendChild(own); }); run(); style().catch(function () { /* 保持原页面 */ }); // 样式先下载好，从别的栏目飞过来时不用等
 }());

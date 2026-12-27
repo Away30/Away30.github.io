@@ -2,13 +2,14 @@
 @font-face { font-family: AwayJost; src: url(/css/font/jost-300.woff2) format("woff2"); font-weight: 300 400; font-display: swap; unicode-range: U+20-7E, U+A0-FF, U+2013-2014; } /* Jost，SIL OFL 1.1，许可见 css/font/ */
 @font-face { font-family: AwaySong; src: url(/css/font/song-700.woff2) format("woff2"); font-weight: 700; font-display: swap; } /* 思源宋体，只含 data/talking.json 用到的字，由 scripts/columns/font.py 生成 */
 
-html.co-live { background-image: none; }
+/* 画布随正文滚动时，底部的渐隐不能露出固定的静态星球。覆盖带 #subtitle 的兜底选择器。 */
+html.co-live.voyage-on { background-image: none !important; }
 html.co-live header { height: 0 !important; } html.co-live #banner { display: none; }
 html.co-live main { padding: 0; overflow-x: clip; background: none !important; } html.co-live main > .container { max-width: none; padding: 0; }
 html.co-live #scroll-top-button { display: none !important; }
 html.co-live footer { position: relative; margin-top: 0 !important; background: none !important; }
 html.co-tied #voyage { position: absolute; -webkit-mask-image: linear-gradient(#000 72%, transparent); mask-image: linear-gradient(#000 72%, transparent); } /* 轨道和星球要对得上，所以星球跟着页面一起滚；底边化进底色里 */
-#board.co-board { width: 100%; margin: 0 !important; padding: 0 !important; border: 0; border-radius: 0; background: none !important; box-shadow: none; transition: none; }
+#board.co-board { width: 100%; max-width: none; margin: 0 !important; padding: 0 !important; border: 0; border-radius: 0; background: none !important; box-shadow: none; transition: none; }
 #board.co-board::before, #board.co-board::after { display: none; }
 #board.co-board > :not(.co) { display: none; }
 
@@ -62,3 +63,8 @@ html[data-user-color-scheme='light'] .co-board .comments { padding: 1rem; border
 .co-tall.co-talking .co-foot { bottom: 26px; }
 
 @media print { .co { display: none; } #board.co-board > :not(.co) { display: block !important; } }
+
+.co-short.co-archive .co-year { top: 76px; font-size: 36px; }
+.co-short.co-archive .co-year + .co-sub { top: 92px; left: calc(var(--x) + 98px); }
+.co-short.co-archive .co-item { transform-origin: 0 50%; gap: 9px; font-size: 15px !important; }
+.co-short.co-archive .co-foot { bottom: 6px; }
