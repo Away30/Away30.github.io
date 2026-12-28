@@ -5,6 +5,9 @@ import json, pathlib, re, urllib.parse, urllib.request
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 says = json.loads((ROOT / 'data/talking.json').read_text('utf8'))
 chars = ''.join(sorted(set(''.join(s['text'] for s in says)) - {' ', '\n'}))
+if not chars:
+    print('Talking 暂无动态，保留原字体。')
+    raise SystemExit(0)
 UA = {'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36'}
 get = lambda u: urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=60).read()
 css = get('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&text=' + urllib.parse.quote(chars)).decode()

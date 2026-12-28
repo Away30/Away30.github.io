@@ -13,10 +13,15 @@
 
   function run(alive) {
     var box = document.querySelector('.ra'), first = landed, V = window.AwayVoyage; landed = false; root.classList.remove('ra-wait'); if (!box || box.classList.contains('ra-live')) { return; }
-    var list = box.querySelector('.ra-list'), items = Array.prototype.slice.call(list.children), ids = items.map(function (li) { return li.dataset.id; }), on = -1, raf = 0, said = 0, beat = 0, retried = false;
-    var bar = el('div', 'ra-c', '<button type="button">' + PLAY + PAUSE + '</button><div aria-live="off"><b></b><small></small></div>'), key = bar.firstChild, time = bar.querySelector('b'), hint = bar.querySelector('small'), dots = el('div', 'ra-i');
+    var list = box.querySelector('.ra-list'), items = Array.prototype.slice.call(list.children), ids = items.map(function (li) { return li.dataset.id; }), on = -1, raf = 0, beat = 0, retried = false;
+    var bar = el('div', 'ra-c', '<button type="button">' + PLAY + PAUSE + '</button><div aria-live="off"><b></b><small></small></div>'), key = bar.firstChild, time = bar.querySelector('b'), hint = bar.querySelector('small');
     var row = el('nav', 'ra-s', '<div></div>'), rail = row.firstChild, still = null; row.setAttribute('aria-label', '所有的歌');
     items.forEach(function (li, k) {
+      // 原站收录的是摘句和感想。整组展示，播放时只改变强调色。
+      var tale = li.querySelector('.ra-f');
+      if (tale) { tale.open = true; }
+      var words = li.querySelector('.ra-w');
+      words.setAttribute('aria-label', '歌词摘录');
       var d = li.querySelector('time').getAttribute('datetime').split('-'), b = el('button', '', '<i><img src="/img/radio/' + ids[k] + '-s.webp" alt="" width="50" height="50" loading="lazy" decoding="async"></i>' + +d[1] + '.' + +d[2]);
       b.type = 'button'; b.title = li.querySelector('h2').textContent + '，' + li.querySelector('.ra-a').textContent; b.setAttribute('aria-label', d.map(Number).join('.') + ' ' + b.title); b.onclick = function () { pick(k); }; rail.appendChild(b);
     });
@@ -27,9 +32,12 @@
     if (!sound) { sound = new Audio(); sound.preload = 'none'; }
 
     function lap(f) { if (V) { V.lap(f); } }
-    function say(k) { said = k; Array.prototype.forEach.call(items[on].querySelectorAll('.ra-w p'), function (p, i) { p.classList.toggle('ra-on', i === k); }); Array.prototype.forEach.call(dots.children, function (b, i) { b.classList.toggle('ra-on', i === k); b.setAttribute('aria-current', i === k); }); }
+    var lines = [];
+    function say(k) {
+      lines.forEach(function (p, i) { p.classList.toggle('ra-on', i === k); });
+    }
     function show() { // 时间、飞船的位置、念到第几句
-      var T = sound.duration || 30, t = Math.min(sound.currentTime, T), n = dots.children.length, k = Math.min(n - 1, Math.floor(t / T * n)), s = clock(t) + ' / ' + clock(T);
+      var T = sound.duration || 30, t = Math.min(sound.currentTime, T), n = lines.length, k = Math.min(n - 1, Math.floor(t / T * n)), s = clock(t) + ' / ' + clock(T);
       if (time.textContent !== s) { time.textContent = s; } lap(t / T); if (n && k !== beat) { beat = k; say(k); }
     }
     function frame() { raf = 0; if (sound.paused || on < 0) { return; } show(); raf = requestAnimationFrame(frame); }
@@ -46,13 +54,14 @@
     }
     key.onclick = function () { if (sound.paused || sound.ended) { retried = false; play(); } else { sound.pause(); } };
     function pick(k, how) { // how：'open' 刚进来，'hash' 地址栏改的
-      if (k === on) { if (!how) { key.click(); } return; } var li = items[k], n = li.querySelectorAll('.ra-w p').length, was = !sound.paused && !sound.ended, link = li.querySelector('.ra-l'); // 再点一下正在听的那颗：播放或暂停
+      if (k === on) { if (!how) { key.click(); } return; } var li = items[k], was = !sound.paused && !sound.ended, link = li.querySelector('.ra-l'); // 再点一下正在听的那颗：播放或暂停
       if (on >= 0) { items[on].classList.remove('ra-on'); var back = bar.querySelector('.ra-l'); if (back) { items[on].insertBefore(back, items[on].querySelector('.ra-n')); } rail.children[on].classList.remove('ra-on'); rail.children[on].removeAttribute('aria-current'); }
       sound.pause(); sound.removeAttribute('src'); on = k; beat = 0; retried = false; lap(0);
-      dots.textContent = ''; if (n > 1) { for (var i = 0; i < n; i += 1) { (function (i) { var b = el('button'); b.type = 'button'; b.setAttribute('aria-label', '第 ' + (i + 1) + ' 句'); b.onclick = function () { say(i); }; dots.appendChild(b); }(i)); } }
-      li.insertBefore(dots, li.querySelector('.ra-n')); li.insertBefore(bar, dots.nextSibling); bar.appendChild(link); li.classList.add('ra-on'); say(0);
+      lines = Array.prototype.slice.call(li.querySelectorAll('.ra-w p'));
+      li.insertBefore(bar, li.querySelector('.ra-w')); bar.appendChild(link); li.classList.add('ra-on'); say(0);
+      if (how !== 'open' && window.scrollY > 0) { window.scrollTo({ top: 0, behavior: 'instant' }); }
       time.textContent = '0:00 / 0:30'; bar.classList.toggle('ra-mute', !li.dataset.preview); hint.textContent = li.dataset.preview ? '试听，飞船绕一圈正好放完' : '这首没有试听'; state();
-      var b = rail.children[k]; b.classList.add('ra-on'); b.setAttribute('aria-current', 'true'); row.scrollTo({ left: b.offsetLeft - (row.clientWidth - 92) / 2, behavior: how === 'open' ? 'instant' : 'smooth' });
+      var b = rail.children[k]; b.classList.add('ra-on'); b.setAttribute('aria-current', 'true'); row.scrollTo({ left: b.offsetLeft - (row.clientWidth - 92) / 2, behavior: how === 'open' || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
       if (still) { still.src = '/img/radio/' + ids[k] + '.webp'; } else { V.tune(ids, ids[k], how === 'open' && first); }
       if (how !== 'hash') { history.replaceState(history.state, '', '#' + ids[k]); }
       if (was || wanted === ids[k]) { play(); } wanted = null;

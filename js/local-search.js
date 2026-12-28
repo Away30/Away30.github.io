@@ -1,160 +1,114 @@
 /* global CONFIG, jQuery */
+// Based on hexo-generator-search (https://github.com/wzpan/hexo-generator-search).
+(function ($) {
+  'use strict';
+  var path = CONFIG.search_path || '/local-search.xml';
+  var modal = $('#modalSearch'), input = $('#local-search-input'), result = $('#local-search-result');
+  var current = null, entries = null, opened = false;
 
-(function() {
-  // Modify by [hexo-generator-search](https://github.com/wzpan/hexo-generator-search)
-  function localSearchFunc(path, searchSelector, resultSelector) {
-    'use strict';
-    // 0x00. environment initialization
-    var $input = jQuery(searchSelector);
-    var $result = jQuery(resultSelector);
-
-    if ($input.length === 0) {
-      // eslint-disable-next-line no-console
-      throw Error('No element selected by the searchSelector');
+  // 栏目预读和搜索共用一份 XML。失败不缓存，搜索框已打开时不因切页取消它的请求。
+  function readIndex(signal) {
+    if (current) return current;
+    var request = $.ajax({ url: path, dataType: 'xml' });
+    var job = current = new Promise(function (resolve, reject) {
+      request.done(function (xml) {
+        if (xml && xml.querySelector('entry')) resolve(xml);
+        else reject(new Error('empty index'));
+      }).fail(function () { reject(new Error('index unavailable')); });
+    });
+    job.catch(function () { if (current === job) current = null; });
+    if (signal) {
+      var cancel = function () {
+        if (opened || current !== job) return;
+        current = null;
+        request.abort();
+      };
+      signal.addEventListener('abort', cancel);
+      request.always(function () { signal.removeEventListener('abort', cancel); });
     }
-    if ($result.length === 0) {
-      // eslint-disable-next-line no-console
-      throw Error('No element selected by the resultSelector');
-    }
+    return job;
+  }
+  if (path === '/local-search.xml') window.AwaySearch = { readIndex: readIndex };
+  if (!modal.length || !input.length || !result.length) return;
 
-    if ($result.attr('class').indexOf('list-group-item') === -1) {
-      $result.html('<div class="m-auto text-center"><div class="spinner-border" role="status"><span class="sr-only">Loading...</span></div><br/>Loading...</div>');
-    }
+  function prepare(xml) {
+    // Hexo 的索引存的是 HTML。只取惰性模板里的文字，避免加载图片或把代码当页面插入。
+    var tpl = document.createElement('template');
+    return $('entry', xml).map(function () {
+      var title = $('title', this).text().trim() || 'Untitled';
+      tpl.innerHTML = $('content', this).text();
+      var text = tpl.content.textContent.trim();
+      return { title: title, text: text, url: $('url', this).text().trim(),
+        name: title.toLowerCase(), body: text.toLowerCase() };
+    }).get();
+  }
 
-    jQuery.ajax({
-      // 0x01. load xml file
-      url     : path,
-      dataType: 'xml',
-      success : function(xmlResponse) {
-        // 0x02. parse xml file
-        var dataList = jQuery('entry', xmlResponse).map(function() {
-          return {
-            title  : jQuery('title', this).text(),
-            content: jQuery('content', this).text(),
-            url    : jQuery('url', this).text()
-          };
-        }).get();
+  function render() {
+    if (!opened || !entries) return;
+    var query = input.val().trim().toLowerCase();
+    result.empty();
+    input.removeClass('invalid valid');
+    if (!query) return;
+    var words = query.split(/[\s-]+/).filter(Boolean);
+    if (!words.length) words = [query];
+    // 按字面搜索代码符号。高亮用原文，保留大小写。
+    var mark = new RegExp(words.map(function (word) {
+      return word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }).join('|'), 'gi');
+    var fragment = document.createDocumentFragment();
+    entries.forEach(function (entry) {
+      if (!entry.body || !words.every(function (w) {
+        return entry.name.indexOf(w) >= 0 || entry.body.indexOf(w) >= 0;
+      })) return;
+      var a = document.createElement('a');
+      a.href = entry.url;
+      a.className = 'list-group-item list-group-item-action font-weight-bolder search-list-title';
+      a.textContent = entry.title;
+      fragment.appendChild(a);
+      var start = Math.max(0, entry.body.indexOf(words[0]) - 20);
+      var snippet = entry.text.slice(start, start + 100);
+      var p = document.createElement('p'), from = 0;
+      p.className = 'search-list-content';
+      snippet.replace(mark, function (found, at) {
+        p.appendChild(document.createTextNode(snippet.slice(from, at)));
+        var span = document.createElement('span');
+        span.className = 'search-word';
+        span.textContent = found;
+        p.appendChild(span);
+        from = at + found.length;
+        return found;
+      });
+      p.appendChild(document.createTextNode(snippet.slice(from) + '...'));
+      fragment.appendChild(p);
+    });
+    input.addClass(fragment.childNodes.length ? 'valid' : 'invalid');
+    result[0].appendChild(fragment);
+  }
 
-        if ($result.html().indexOf('list-group-item') === -1) {
-          $result.html('');
-        }
-
-        $input.on('input', function() {
-          // 0x03. parse query to keywords list
-          var content = $input.val();
-          var resultHTML = '';
-          var keywords = content.trim().toLowerCase().split(/[\s-]+/);
-          $result.html('');
-          if (content.trim().length <= 0) {
-            return $input.removeClass('invalid').removeClass('valid');
-          }
-          // 0x04. perform local searching
-          dataList.forEach(function(data) {
-            var isMatch = true;
-            if (!data.title || data.title.trim() === '') {
-              data.title = 'Untitled';
-            }
-            var orig_data_title = data.title.trim();
-            var data_title = orig_data_title.toLowerCase();
-            var orig_data_content = data.content.trim().replace(/<[^>]+>/g, '');
-            var data_content = orig_data_content.toLowerCase();
-            var data_url = data.url;
-            var index_title = -1;
-            var index_content = -1;
-            var first_occur = -1;
-            // only match articles with not empty contents
-            if (data_content !== '') {
-              keywords.forEach(function(keyword, i) {
-                index_title = data_title.indexOf(keyword);
-                index_content = data_content.indexOf(keyword);
-
-                if (index_title < 0 && index_content < 0) {
-                  isMatch = false;
-                } else {
-                  if (index_content < 0) {
-                    index_content = 0;
-                  }
-                  if (i === 0) {
-                    first_occur = index_content;
-                  }
-                  //content_index.push({index_content:index_content, keyword_len:keyword_len});
-                }
-              });
-            } else {
-              isMatch = false;
-            }
-            // 0x05. show search results
-            if (isMatch) {
-              resultHTML += '<a href=\'' + data_url + '\' class=\'list-group-item list-group-item-action font-weight-bolder search-list-title\'>' + orig_data_title + '</a>';
-              var content = orig_data_content;
-              if (first_occur >= 0) {
-                // cut out 100 characters
-                var start = first_occur - 20;
-                var end = first_occur + 80;
-
-                if (start < 0) {
-                  start = 0;
-                }
-
-                if (start === 0) {
-                  end = 100;
-                }
-
-                if (end > content.length) {
-                  end = content.length;
-                }
-
-                var match_content = content.substring(start, end);
-
-                // highlight all keywords
-                keywords.forEach(function(keyword) {
-                  var regS = new RegExp(keyword, 'gi');
-                  match_content = match_content.replace(regS, '<span class="search-word">' + keyword + '</span>');
-                });
-
-                resultHTML += '<p class=\'search-list-content\'>' + match_content + '...</p>';
-              }
-            }
-          });
-          if (resultHTML.indexOf('list-group-item') === -1) {
-            return $input.addClass('invalid').removeClass('valid');
-          }
-          $input.addClass('valid').removeClass('invalid');
-          $result.html(resultHTML);
-        });
-      }
+  var visit = 0;
+  function begin() {
+    opened = true;
+    var id = ++visit;
+    if (entries) { render(); return; }
+    result.html('<div class="m-auto text-center"><div class="spinner-border" role="status"><span class="sr-only">Loading...</span></div><br/>Loading...</div>');
+    readIndex().then(function (xml) {
+      if (!opened || id !== visit) return;
+      entries = prepare(xml);
+      render(); // 加载时已输入的文字也要立即查
+    }, function () {
+      if (!opened || id !== visit) return;
+      result.empty().append($('<button type="button" class="btn btn-link">重试</button>').one('click', function () {
+        input.trigger('focus');
+        begin();
+      }));
     });
   }
-
-  function localSearchReset(searchSelector, resultSelector) {
-    'use strict';
-    var $input = jQuery(searchSelector);
-    var $result = jQuery(resultSelector);
-
-    if ($input.length === 0) {
-      // eslint-disable-next-line no-console
-      throw Error('No element selected by the searchSelector');
-    }
-    if ($result.length === 0) {
-      // eslint-disable-next-line no-console
-      throw Error('No element selected by the resultSelector');
-    }
-
-    $input.val('').removeClass('invalid').removeClass('valid');
-    $result.html('');
-  }
-
-  var modal = jQuery('#modalSearch');
-  var searchSelector = '#local-search-input';
-  var resultSelector = '#local-search-result';
-  modal.on('show.bs.modal', function() {
-    var path = CONFIG.search_path || '/local-search.xml';
-    localSearchFunc(path, searchSelector, resultSelector);
+  input.on('input', render);
+  modal.on('show.bs.modal', begin);
+  modal.on('shown.bs.modal', function () { input.trigger('focus'); });
+  modal.on('hidden.bs.modal', function () {
+    opened = false;
+    input.val('').removeClass('invalid valid');
+    result.empty();
   });
-  modal.on('shown.bs.modal', function() {
-    jQuery('#local-search-input').focus();
-  });
-  modal.on('hidden.bs.modal', function() {
-    localSearchReset(searchSelector, resultSelector);
-  });
-})();
+})(jQuery);

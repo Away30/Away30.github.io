@@ -220,8 +220,10 @@
     'void main(){vec2 q=(gl_FragCoord.xy/uN*2.-1.)/uK;vec3 d=normalize(uF+uR*q.x+uU*q.y);float m=ray(uE,d,0.),hit=1.;if(m>9e3){hit=.3;m=tube(uE,d,13.2,m);}if(m>9e3){hit=0.;m=dot(vec3(0.,0.,-4.)-uE,uF)/dot(d,uF);}vec3 p=uE+d*m;\n' +
     ' float a,b=0.;vec4 x=get(t0,p,hit,E0,R0,U0,F0,uS.x,a),y=x;if(uMix>=0.)y=get(t1,p,hit,E1,R1,U1,F1,uS.y,b);a*=1.-max(uMix,0.);b*=max(uMix,.002);vec4 none=hit>.5?length(p.xy)<11.?vec4(.16,.055,.012,1.):vec4(.03,.024,.02,1.):vec4(.05,.024,.008,.0);o=a+b<.001?none:(x*a+y*b)/(a+b);}';
   // 抗锯齿：低空时墙和山脊的边很多，画完再顺一遍边缘；孤零零的一个亮点或暗点也抹掉
-  var EDGE_FS = '#version 300 es\nprecision highp float;uniform sampler2D t,tz;layout(location=0) out vec4 o;layout(location=1) out vec4 oh;float L(vec4 c){return dot(c.rgb,vec3(.299,.587,.114))+c.a*.2;}\n' +
+  var EDGE_FS = '#version 300 es\nprecision highp float;uniform sampler2D t,tz;layout(location=0) out vec4 o;layout(location=1) out vec4 oh;uniform float ice;float L(vec4 c){return dot(c.rgb,vec3(.299,.587,.114))+c.a*.2;}\n' +
     'void main(){oh=texelFetch(tz,ivec2(gl_FragCoord.xy),0);vec2 z=1./vec2(textureSize(t,0)),u=gl_FragCoord.xy*z;vec4 M=texture(t,u),N=texture(t,u+vec2(0,z.y)),S=texture(t,u-vec2(0,z.y)),E=texture(t,u+vec2(z.x,0)),W=texture(t,u-vec2(z.x,0));float m=L(M),n=L(N),s=L(S),e=L(E),w=L(W),lo=min(min(n,s),min(e,w)),hi=max(max(n,s),max(e,w));\n' +
+    // 天王星的细冰缝和站灯只占一两个像素。球内保留局部对比，轮廓仍走原来的抗锯齿。
+    ' if(ice>.5&&M.a>.999&&min(min(N.a,S.a),min(E.a,W.a))>.999){vec3 mean=(N.rgb+S.rgb+E.rgb+W.rgb)*.25;float k=.48*(1.-smoothstep(.09,.34,hi-lo));vec3 v=M.rgb+clamp((M.rgb-mean)*k,vec3(-.032),vec3(.032));o=vec4(clamp(v,0.,1.),M.a);return;}\n' +
     ' if(m>hi+.01||m<lo-.01){M=mix(M,(N+S+E+W)*.25,.75);m=L(M);}\n' +
     ' float a=L(texture(t,u+vec2(-z.x,z.y))),b=L(texture(t,u+z)),c=L(texture(t,u-z)),d=L(texture(t,u+vec2(z.x,-z.y)));lo=min(min(lo,m),min(min(a,b),min(c,d)));hi=max(max(hi,m),max(max(a,b),max(c,d)));if(hi-lo<max(.03,hi*.10)){o=M;return;}\n' +
     ' vec2 g=vec2((c+d+2.*s)-(a+b+2.*n),(a+c+2.*w)-(b+d+2.*e));float k=1./(min(abs(g.x),abs(g.y))+max((a+b+c+d)*.03,.008));g=clamp(vec2(g.x,g.y)*k,-6.,6.)*z;vec4 A=.5*(texture(t,u-g/6.)+texture(t,u+g/6.)),B=A*.5+.25*(texture(t,u-g*.5)+texture(t,u+g*.5));float q=L(B);o=q<lo||q>hi?A:B;}';
@@ -383,7 +385,7 @@
     function fall() { dead = true; if (api.onlost) { api.onlost(); } }
     // ---------------- 底片
     /*
-     * 完整画一次星球很费显卡，可是星球停着时一秒只转两三度，前后两帧几乎一样，没必要每帧重画。
+     * 完整画一次星球很费显卡，可是星球停着时一秒只转约一度，前后两帧几乎一样，没必要每帧重画。
      * 所以分成两步：
      *   冲洗：按屏幕的满分辨率（有富余还更细一点）把整颗星画到一张贴图上，叫一张底片。一张切成很多小条，分摊到几十帧里画；
      *   放映：每一帧只把底片按星球此刻的朝向、大小和镜头转到位贴上去，几乎不费显卡。
@@ -408,7 +410,7 @@
       w = Math.ceil(w); h = Math.ceil(h); var i, best = -1; for (i = 0; i < S.bin.length; i += 1) { var f = S.bin[i]; if (f.w >= w && f.h >= h && f.w * f.h < 12 * w * h + 4e5 && (best < 0 || f.w * f.h < S.bin[best].w * S.bin[best].h)) { best = i; } } if (best >= 0) { return S.bin.splice(best, 1)[0]; }
       if (S.bin.length > 1) { burn(S.bin.shift()); } return film(Math.ceil(w / 64) * 64, Math.ceil(h / 64) * 64);
     }
-    function lose(id) { var S = sets[id]; if (!S) { return; } delete sets[id]; S.bin.forEach(burn); [S.a, S.b, S.c].forEach(function (p) { if (p) { burn(p.film); } }); }
+    function lose(id) { var S = sets[id]; if (!S) { return; } delete sets[id]; if (S.firstSync) { gl.deleteSync(S.firstSync); } S.bin.forEach(burn); [S.a, S.b, S.c].forEach(function (p) { if (p) { burn(p.film); } }); }
     function follow(S, o, now) { // 记下镜头和大小变得多快，下一张底片按“叠到最实的那一刻”的姿势来画
       var w = S.was, dt = w ? now - w.now : 0; S.seen = now; if (w && dt > .3) { S.v = null; } if (dt > .0005 && dt <= .3) {
         var v = S.v || (S.v = { a: 0, spin: 0, R: 0, land: 0, fly: 0, lift: 0 }), k = 1 - Math.exp(-dt * 22), f = function (key, d) { v[key] += (clamp(d / dt, -220, 220) - v[key]) * k; }; f('a', o.a - w.a); f('spin', o.spin - w.spin); f('R', Math.log(o.R / w.R)); f('land', (o.land || 0) - (w.land || 0)); f('fly', (o.fly || 0) - (w.fly || 0));
@@ -419,13 +421,19 @@
       var v = S.v, q = Object.assign({}, o); if (!v) { return q; } q.a = clamp(o.a + clamp(v.a * d, -16, 16), -83, 83); q.spin = o.spin + v.spin * d; q.R = o.R * Math.exp(clamp(v.R * d, -.5, .5)); q.land = clamp((o.land || 0) + v.land * d, 0, 1); q.fly = (o.fly || 0) + v.fly * d; q.t = o.t + d; if (o.land === 0 && v.land <= 0) { q.land = 0; } return q;
     }
     function turnover(S, now) { // 叠化完了就往前翻一张
-      if (S.b && S.fast > 1 && S.D > .1) { var k = clamp((now - S.t0) / S.D, 0, 1); S.D = .1; S.t0 = now - k * S.D; } // 起飞了：停靠时那种慢叠化马上收尾
+      // 更清晰的底片已完成时，尽快结束两张旧底片间的过渡。保留当前混合比例，避免闪帧。
+      var clearer = S.c && S.c.done && S.b && S.b.o && S.c.o &&
+        (S.c.N > S.b.N || S.c.o.R > S.b.o.R * 1.25);
+      if (S.b && (S.fast > 1 || clearer) && S.D > .1) {
+        var k = clamp((now - S.t0) / S.D, 0, 1);
+        S.D = .1; S.t0 = now - k * S.D;
+      }
       if (S.b && now - S.t0 >= S.D) { S.bin.push(S.a.film); S.a = S.b; S.b = null; }
       if (S.c && S.c.done && !S.b) {
         if (S.a) {
           S.b = S.c; S.t0 = now; S.D = S.gap;
           // 高清底片就绪后尽快淡出旧图。巨环没有姿态字段 o，沿用原本的时长。
-          if (S.a.o && S.b.o && (S.b.o.R > S.a.o.R * 1.35 || S.b.N > S.a.N)) { S.D = Math.min(.16, S.D); }
+          if (S.a.o && S.b.o && (S.b.o.R > S.a.o.R * 1.25 || S.b.N > S.a.N)) { S.D = Math.min(.16, S.D); }
         } else { S.a = S.c; }
         S.c = null;
       }
@@ -441,7 +449,8 @@
       rate = spend() * 1e6 * meter.fps / meter.sets; q = Math.sqrt(rate * gap / area); q = fast ? clamp(q, S.a ? .45 : .3, 1) : clamp(q, land ? .75 : 1, land ? 1 : opt.fine || 1.35); if (p.R * q > 1500 && !land) { q = Math.max(.5, 1500 / p.R); } if (land && o.W * q > 3200) { q = 3200 / o.W; }
       S.gap = clamp(area * q * q / rate, gap, fast ? .30 : 2.6);
       var w = Math.ceil(land ? (o.W + 2 * m) * q : (box[0] + box[2]) * q), h = Math.ceil(land ? (o.H * (1 + sky) + 2 * m) * q : (box[1] + box[3]) * q); w = Math.min(w, big); h = Math.min(h, big);
-      p.R *= q; p.cx = land ? o.cx * q : box[0] * q; p.cy = land ? o.cy * q : box[1] * q; p.W = o.W * q; p.H = o.H * q; p.C = opt.camera(p.a); p.far = p.R < 150; var u = view(id, p); if (land) { u.uP = [u.uP[0] + m * q, u.uP[1] + m * q]; } u.uLod = 0;
+      p.R *= q; p.cx = land ? o.cx * q : box[0] * q; p.cy = land ? o.cy * q : box[1] * q; p.W = o.W * q; p.H = o.H * q; p.C = opt.camera(p.a); p.far = p.R < 150; var u = view(id, p); if (land) { u.uP = [u.uP[0] + m * q, u.uP[1] + m * q]; } // 冰面细裂纹在第二次投影时还会做一次线性采样，停靠时保留更细的一级。
+      u.uLod = id === 'uranus' && !fast && !land ? -.42 : 0;
       return { o: p, N: S.N, u: u, w: w, h: h, y: 0, n: 0, film: blank(S, w, h), rows: land ? null : p.R * 1.06, cy: p.cy, cx: p.cx, start: o.now, gap: S.gap };
     }
     function expose(id, S) { // 画几条
@@ -453,23 +462,35 @@
       function tex(name, kind, t) { if (!q.u[name]) { return; } gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(kind, t || null); gl.uniform1i(q.u[name], unit); unit += 1; }
       tex('tC', gl.TEXTURE_CUBE_MAP, s.tex.C); tex('tG', gl.TEXTURE_CUBE_MAP, s.tex.G); tex('tU', gl.TEXTURE_CUBE_MAP, s.tex.U); tex('tF', gl.TEXTURE_CUBE_MAP, s.tex.flow); tex('tK', gl.TEXTURE_CUBE_MAP, s.tex.cloud); tex('tN', gl.TEXTURE_3D, noise); tex('tR', gl.TEXTURE_2D, s.tex.ra); tex('tH', gl.TEXTURE_2D, s.tex.hoop); put(q, u); if (SKY[id].song) { gl.uniform3fv(q.u['uGl[0]'], [].concat.apply([], SKY[id].glow)); }
       if (ask) { gl.beginQuery(timer.TIME_ELAPSED_EXT, ask); } gl.drawArrays(gl.TRIANGLES, 0, 3); if (ask) { gl.endQuery(timer.TIME_ELAPSED_EXT); meter.q.push({ q: ask, n: Math.max(px, 1) }); } gl.disable(gl.SCISSOR_TEST); meter.left -= px;
-      if (p.y >= p.h) { if (SKY[id].kind === 'ROCK') { smoothEdge(S, p); } p.done = true; }
+      if (p.y >= p.h) { if (SKY[id].kind === 'ROCK') { smoothEdge(S, p, id === 'uranus' && !p.o.land && p.o.R >= 170); } p.done = true; }
     }
-    function smoothEdge(S, p) { // 冲洗完顺一遍边缘：楼顶、环形坑的边线不起锯齿
-      var f = blank(S, p.w, p.h); gl.bindFramebuffer(gl.FRAMEBUFFER, f.f); gl.viewport(0, 0, p.w, p.h); gl.useProgram(edgeQ.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, p.film.t); gl.uniform1i(edgeQ.u.t, 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, p.film.z); gl.uniform1i(edgeQ.u.tz, 1); gl.drawArrays(gl.TRIANGLES, 0, 3); S.bin.push(p.film); p.film = f;
+    function smoothEdge(S, p, ice) { // 冲洗完顺一遍边缘：楼顶、环形坑的边线不起锯齿
+      var f = blank(S, p.w, p.h); gl.bindFramebuffer(gl.FRAMEBUFFER, f.f); gl.viewport(0, 0, p.w, p.h); gl.useProgram(edgeQ.p); gl.uniform1f(edgeQ.u.ice, ice ? 1 : 0); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, p.film.t); gl.uniform1i(edgeQ.u.t, 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, p.film.z); gl.uniform1i(edgeQ.u.tz, 1); gl.drawArrays(gl.TRIANGLES, 0, 3); S.bin.push(p.film); p.film = f;
     }
     function put(q, u) { Object.keys(u).forEach(function (k) { var l = q.u[k], v = u[k]; if (!l) { return; } if (typeof v === 'number') { gl.uniform1f(l, v); } else if (v.length === 9) { gl.uniformMatrix3fv(l, false, v); } else { gl['uniform' + v.length + 'fv'](l, v); } }); }
     function develop(id, o) { // 推进一颗星的底片。返回：能不能放映了
       if (!ready(id) || !warm()) { return false; } var S = sets[id] || (sets[id] = { bin: [], a: null, b: null, c: null, t0: 0, D: .5, gap: .5, fast: 0 }), s = stars[id]; frame(o.now); if (S.turn === o.now) { return !!S.a; } S.turn = o.now; meter.seen += 1;
+      // 首张近景就绪前继续用海报，避免 Canvas 读取未完成的 WebGL 帧时同步等待。
+      if (S.firstSync) {
+        if (gl.clientWaitSync(S.firstSync, 0, 0) === gl.TIMEOUT_EXPIRED) { return false; }
+        gl.deleteSync(S.firstSync); S.firstSync = null;
+      }
       if (S.a && S.seen !== meter.previous && o.now - S.seen > 1.2) { [S.a, S.b, S.c].forEach(function (p) { if (p) { S.bin.push(p.film); } }); S.a = S.b = S.c = null; while (S.bin.length > 3) { burn(S.bin.shift()); } } // 只回收隔了很久才又用到的底片。上一帧还在用时，慢帧或切回标签页也要保留。
       follow(S, o, o.now);
-      // 贴面升级时，半张旧纹理、半张新纹理会有接缝。保留已经显示的底片，只重开未完成的那张。
+      // 贴面升级时保留正在显示的两张，清掉排队的旧分辨率底片，直接开始画高清画面。
       if (S.N !== s.N) {
-        if (S.c && !S.c.done) { S.bin.push(S.c.film); S.c = null; }
+        if (S.c) { S.bin.push(S.c.film); S.c = null; }
         S.N = s.N;
       }
       turnover(S, o.now); if (S.c && S.fast > 1 && S.c.gap > .4 && S.c.y < S.c.h * .7) { S.bin.push(S.c.film); S.c = null; } // 刚起飞：那张慢慢画的不要了，换快的
-      if (!S.c) { S.c = plan(id, S, o); } if (!S.c.done) { expose(id, S); } if (S.c && S.c.done) { turnover(S, o.now); } return !!S.a;
+      if (!S.c) { S.c = plan(id, S, o); } if (!S.c.done) {
+        expose(id, S);
+        if (!S.a && S.c.done && SKY[id].song) {
+          S.firstSync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+          if (S.firstSync) { gl.flush(); return false; }
+        }
+      }
+      if (S.c && S.c.done) { turnover(S, o.now); } return !!S.a;
     }
     function globe(id, o) {
       if (!develop(id, o)) { return null; } var S = sets[id], w = Math.ceil(o.w), h = Math.ceil(o.h), q = warpQ, k = mixOf(S, o.now), u; size(w, h); o.C = opt.camera(o.a); u = view(id, o);
@@ -490,6 +511,18 @@
     function stops(list) { var o = [], i; for (i = 0; i < 6; i += 1) { var s = list[Math.min(i, list.length - 1)], c = s[1]; o.push(parseInt(c.slice(1, 3), 16) / 255, parseInt(c.slice(3, 5), 16) / 255, parseInt(c.slice(5, 7), 16) / 255, s[0]); } return o; }
     function seed(kind, def) { return seeds[kind] || (seeds[kind] = program('#version 300 es\nprecision highp float;precision highp samplerCube;\n#define ' + kind + '\n' + def)); }
     function rawCube(n, f) { var t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_CUBE_MAP, t); gl.texStorage2D(gl.TEXTURE_CUBE_MAP, 1, f, n, n); gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.NEAREST); return t; }
+    // 空闲回调只说明主线程有空。限制送进显卡的工作量，避免首次贴图时拖住整页合成。
+    function drainTiles() {
+      var fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (!fence) { return rest(); }
+      gl.flush();
+      function poll() {
+        if (!dead && gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) {
+          return new Promise(function (resolve) { window.setTimeout(resolve, 8); }).then(poll);
+        }
+      }
+      return rest().then(poll).finally(function () { gl.deleteSync(fence); });
+    }
     function tiles(q, N, step, outs, set, current) { // 六个面切成小条，一条一条画，中间让开主线程
       var k = 0, per = Math.ceil(N / step), f = gl.createFramebuffer(), at = [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2, gl.COLOR_ATTACHMENT3].slice(0, outs.length);
       function next() {
@@ -497,7 +530,8 @@
         if (k >= 6 * per) { return null; }
         var face = Math.floor(k / per), y = k % per * step; k += 1;
         gl.bindFramebuffer(gl.FRAMEBUFFER, f); outs.forEach(function (t, i) { if (t) { gl.framebufferTexture2D(gl.FRAMEBUFFER, at[i], gl.TEXTURE_CUBE_MAP_POSITIVE_X + face, t, 0); } }); gl.drawBuffers(at.map(function (v, i) { return outs[i] ? v : gl.NONE; }));
-        gl.viewport(0, 0, N, N); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, y, N, step); gl.useProgram(q.p); set(q.u); gl.uniform2i(q.u.f, face, N); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return rest().then(next);
+        gl.viewport(0, 0, N, N); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, y, N, step); gl.useProgram(q.p); set(q.u); gl.uniform2i(q.u.f, face, N); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        return (k % 2 && k < 6 * per ? rest() : drainTiles()).then(next);
       }
       return Promise.resolve().then(next).finally(function () { gl.deleteFramebuffer(f); });
     }

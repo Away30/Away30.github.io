@@ -56,8 +56,11 @@
     var part = function (name, title, body) { return '<section class="np-' + name + '">\n<h3>' + title + '</h3>\n' + body + '\n</section>'; }, tale = I.story || I.tale, note = I.fresh && s.note ? '<p>' + esc(s.note) + '</p>' : '';
     var head = tale ? '<p class="np-k">' + (I.story ? '头版' : '星球见闻') + '</p>\n<h2>' + phrases(tale.title) + '</h2>\n' + paras(tale.body) : '<p class="np-k">星球电台</p>\n<h2' + (I.line.length > 1 ? ' lang="en"' : '') + '>' + esc(I.line[0]) + '</h2>' + (I.line.length > 1 ? '\n<p class="np-z">' + esc(I.line[1]) + '</p>' : '') + (note && '\n' + note);
     var past = H ? part('past', '历史上的今天', (H.image ? '<img src="' + H.image + '" alt="' + esc(H.alt) + '" width="900" height="900">\n' : '') + '<p><b>' + H.year + '</b>' + esc(H.text) + '</p>' + (H.credit ? '\n<p class="np-c">' + esc(H.credit) + '</p>' : '')) : '', luck = I.luck ? part('luck', '航行黄历', '<p><b>宜</b><span>' + esc(I.luck.good) + '</span></p>\n<p><b class="np-j">忌</b><span>' + esc(I.luck.bad) + '</span></p>') + '\n' : '';
-    var nav = !now ? '' : (num(day) > num(D.first) ? '<a href="#' + str(num(day) - 1) + '">上一期</a>' : '') + (num(day) < num(now) ? '<a href="#' + str(num(day) + 1) + '">下一期</a>' : '');
-    return '<div class="np-hero">\n<img class="np-bg" src="/img/radio/' + s.id + '-near.webp" alt="' + esc(s.title) + ' 的星球" width="2400" height="1200">\n<header>\n<h1>深空日报</h1>\n<p>第 ' + I.no + ' 期，' + p[0] + ' 年 ' + p[1] + ' 月 ' + p[2] + ' 日 星期' + '日一二三四五六'[(num(day) + 4) % 7] + '</p>\n<p>航行第 ' + I.n + ' 天，距地球 ' + ((I.n + 0.5) * STEP).toFixed(2) + ' AU' + (I.next ? '，' + left + ' 天后到' + I.next[0] : '') + '</p>\n</header>\n<article>\n' + head + '\n</article>\n</div>\n<div class="np-low">\n' +
+    var pastDay = day > D.first, laterDay = day < now;
+    var nav = !now ? '' : (pastDay ? '<a href="#' + str(num(day) - 1) + '">上一期</a>' : '') +
+      '<label class="np-date"><input type="date" aria-label="选择期刊日期" min="' + D.first + '" max="' + now + '" value="' + day + '"></label>' +
+      (laterDay ? '<a href="#' + str(num(day) + 1) + '">下一期</a><button type="button" class="np-today">回到今天</button>' : '');
+    return '<div class="np-hero">\n<img class="np-bg" src="/img/radio/' + s.id + '-near.webp" alt="' + esc(s.title) + ' 的星球" width="2400" height="1200">\n<header>\n<h1>深空日报</h1>\n<p>第 ' + I.no + ' 期，' + p[0] + ' 年 ' + p[1] + ' 月 ' + p[2] + ' 日 星期' + '日一二三四五六'[(num(day) + 4) % 7] + '</p>\n<p>航行第 ' + I.n + ' 天，距地球 ' + ((I.n + 0.5) * STEP).toFixed(2) + ' AU' + (I.next ? '，' + left + ' 天后到' + I.next[0] : '') + '</p>' + (nav ? '<nav class="np-pick" aria-label="选择日报">' + nav + '</nav>' : '') + '\n</header>\n<article>\n' + head + '\n</article>\n</div>\n<div class="np-low">\n' +
       part('night', '今夜星空', root.AwaySky.html(D, day, at)) + '\n<div>\n' + (H ? past + '\n' + luck + '</div>\n<div>\n' : luck) + part('song', '星球电台', '<a href="/radio/#' + s.id + '">' + (s.play ? '<i>' + PLAY + '</i>' : '') + '<span><strong>' + esc(s.title) + '</strong>' + on + '</span></a>' + (tale ? note && '\n' + note : '')) + '\n' + part('next', '下一站', '<img loading="lazy" src="/img/radio/' + T.id + '.webp" alt="" width="900" height="900">\n<p>' + phrases(T.title) + '</p>') + '\n</div>\n</div>' + (nav ? '\n<p class="np-more">' + nav + '</p>' : '');
   }
 
@@ -67,15 +70,43 @@
     try { D = JSON.parse(src.textContent); } catch (e) { return; } // 数据读不出来就留着静态那一份
     function show() {
       var now = today(), want = window.location.hash.slice(1); if (now < D.first) { now = D.first; } if (!/^\d{4}-\d\d-\d\d$/.test(want) || want < D.first || want > now || str(num(want)) !== want) { want = now; }
-      if (box.dataset.day !== want || !box.dataset.live) { box.innerHTML = html(D, want, now, root.AwaySky.place(want)); box.dataset.day = want; box.dataset.live = 1; }
+      if (box.dataset.day !== want || box.dataset.live !== now) { box.innerHTML = html(D, want, now, root.AwaySky.place(want)); box.dataset.day = want; box.dataset.live = now; }
       var V = root.AwayVoyage, ids = D.songs.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).map(function (s) { return s.id; });
       if (V && V.skim) { document.documentElement.classList.toggle('np-live', V.skim(ids, issue(D, want).song.id, first)); } first = false; // 背景里飞到这一期的星球
     }
-    function turn() { show(); window.scrollTo({ top: 0, behavior: 'instant' }); }
+    function turn() {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      show();
+    }
+    function choose(e) {
+      var input = e.target;
+      if (!input.matches('.np-date input')) { return; }
+      var day = input.value;
+      if (!day || !input.validity.valid || day === box.dataset.day) { input.value = box.dataset.day; return; }
+      if (day === today()) { latest(); } else { window.location.hash = day; }
+    }
+    function latest() {
+      if (window.location.hash) { window.history.pushState(window.history.state, '', window.location.pathname + window.location.search); }
+      turn();
+    }
+    function openToday(e) { if (e.target.closest('.np-today')) { latest(); } }
+    function refreshDay() {
+      if (!document.hidden && box.dataset.live !== today() && today() >= D.first) { show(); }
+    }
     function home(e) { // 翻到往期以后再点顶栏的“日报”：回到当天那一期
       var a = e.target.closest && e.target.closest('a[href]'); if (!a || a.hash || !window.location.hash || a.origin !== window.location.origin || a.pathname !== window.location.pathname || e.button || e.metaKey || e.ctrlKey || e.shiftKey) { return; }
-      e.preventDefault(); window.history.pushState(window.history.state, '', a.pathname); turn();
+      e.preventDefault(); latest();
     }
+    box.addEventListener('change', choose);
+    box.addEventListener('click', openToday);
+    document.addEventListener('visibilitychange', refreshDay);
+    var timer = window.setInterval(refreshDay, 60000);
+    alive.push(function () {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshDay);
+      box.removeEventListener('change', choose);
+      box.removeEventListener('click', openToday);
+    });
     show(); window.addEventListener('hashchange', turn); document.addEventListener('click', home, true); alive.push(function () { document.documentElement.classList.remove('np-live'); if (root.AwayVoyage && root.AwayVoyage.surface) { root.AwayVoyage.surface(); } window.removeEventListener('hashchange', turn); document.removeEventListener('click', home, true); });
   }
   return { run: run, html: html, issue: issue, song: song, today: today };

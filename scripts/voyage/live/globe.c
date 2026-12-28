@@ -30,6 +30,7 @@ typedef struct {
   f32 atm[3];          /* 54 边光：里侧宽度、外侧宽度、强度 */
   f32 far;             /* 57 1 = 省一点：不算起伏的遮挡 */
   f32 cut, step;       /* 58 贴面清晰度的偏移；59 求交步子的疏密 */
+  f32 bounds;         /* 60 开启高地投影包围测试 */
 } Par;
 Par P;
 f32 HUE[257][4];     /* 自发光色调 → 颜色 */
@@ -38,10 +39,10 @@ EXPORT(addr) u32 addr(int k) { return k == 0 ? (u32)&P : k == 3 ? (u32)HUE : (u3
 
 typedef unsigned short u16_;
 /* 一颗星的贴面在内存里：头部 + col 三级 + geo 三级 + 粗略的“起伏大不大”网格 */
-typedef struct { int N; u32 *col[3], *geo[3]; u16_ *mask; } Tex;
+typedef struct { int N; u32 *col[3], *geo[3]; u16_ *mask; u8 *peak, *height; } Tex;
 #define MASK 32
-EXPORT(texsize) u32 texsize(int N) { u32 n = 0; for (int l = 0; l < 3; l++) n += 6 * (N >> l) * (N >> l); return 64 + n * 8 + 12 * MASK * MASK + 64; }
-EXPORT(texinit) void texinit(Tex *t, int N) { t->N = N; u32 *p = (u32 *)((u8 *)t + 64); for (int l = 0; l < 3; l++) { t->col[l] = p; p += 6 * (N >> l) * (N >> l); } for (int l = 0; l < 3; l++) { t->geo[l] = p; p += 6 * (N >> l) * (N >> l); } t->mask = (u16_ *)p; }
+EXPORT(texsize) u32 texsize(int N) { u32 n = 0; for (int l = 0; l < 3; l++) n += 6 * (N >> l) * (N >> l); return 64 + n * 8 + 18 * MASK * MASK + 6 * (N >> 1) * (N >> 1) + 64; }
+EXPORT(texinit) void texinit(Tex *t, int N) { t->N = N; u32 *p = (u32 *)((u8 *)t + 64); for (int l = 0; l < 3; l++) { t->col[l] = p; p += 6 * (N >> l) * (N >> l); } for (int l = 0; l < 3; l++) { t->geo[l] = p; p += 6 * (N >> l) * (N >> l); } t->mask = (u16_ *)p; t->peak = (u8 *)(t->mask + 6 * MASK * MASK); t->height = t->peak + 6 * MASK * MASK; }
 /* 从解码出来的 RGBA 条带里取一块。what：0 底色 RGB；1 自发光；2 法线 a；3 法线 b；4 高度；5 色调（后三样是半尺寸，放大一倍） */
 EXPORT(put) void put(Tex *t, int face, int what, const u8 *src, int stride, int y0, int rows) {
   int N = t->N; u32 *c = t->col[0] + face * N * N, *g = t->geo[0] + face * N * N;
@@ -57,6 +58,18 @@ EXPORT(put) void put(Tex *t, int face, int what, const u8 *src, int stride, int 
 EXPORT(finish) void finish(Tex *t, int thr) { /* 缩小的两级，和起伏网格：格子里高低差超过 thr 才需要逐步求交 */
   for (int l = 1; l < 3; l++) { int n = t->N >> l, m = n * 2; for (int k = 0; k < 2; k++) { u32 *d = (k ? t->geo : t->col)[l], *s = (k ? t->geo : t->col)[l - 1]; for (int f = 0; f < 6; f++, d += n * n, s += m * m) for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
     v128_t a = wasm_u16x8_load8x8(s + (y * 2) * m + x * 2), b = wasm_u16x8_load8x8(s + (y * 2 + 1) * m + x * 2), q = wasm_i16x8_add(a, b); q = wasm_i16x8_add(q, wasm_i64x2_shuffle(q, q, 1, 0)); q = wasm_u16x8_shr(wasm_i16x8_add(q, wasm_i16x8_splat(2)), 2); d[y * n + x] = wasm_u32x4_extract_lane(wasm_u8x16_narrow_i16x8(q, q), 0); } } }
+  /* 求交和投影共用一级高度图，连续存放，逐帧无需取法线和颜色。 */
+  const int side = t->N >> 1, span = side / MASK;
+  for (int f=0; f<6; f++) for (int j=0; j<MASK; j++) for (int i=0; i<MASK; i++) {
+    int peak = 0;
+    for (int y=0; y<span; y++) for (int x=0; x<span; x++) {
+      int at = (f*side+j*span+y)*side + i*span+x;
+      int h = (t->geo[1][at] >> 16) & 255;
+      t->height[at] = h;
+      if (h > peak) peak = h;
+    }
+    t->peak[(f*MASK+j)*MASK+i] = peak;
+  }
   int n = t->N >> 2, c = n / MASK; static u8 lo[MASK * MASK], hi[MASK * MASK];
   for (int f = 0; f < 6; f++) { u32 *g = t->geo[2] + f * n * n;
     for (int j = 0; j < MASK; j++) for (int i = 0; i < MASK; i++) { int a = 255, b = 0; for (int y = j * c; y < (j + 1) * c; y++) for (int x = i * c; x < (i + 1) * c; x++) { int h = (g[y * n + x] >> 16) & 255; if (h < a) a = h; if (h > b) b = h; } lo[j * MASK + i] = a; hi[j * MASK + i] = b; }
@@ -92,17 +105,55 @@ static inline V tapu(const u32 *p, int n, int fx, int fy) { /* 双线性取样�
 static inline V high4(const Tex *t, V x, V y, V z, f32 hk, f32 s1) { /* 四个方向上的地形高度（1 级图、最近点）。x y z 不必是单位长 */
   const V ax = wasm_f32x4_abs(x), ay = wasm_f32x4_abs(y), az = wasm_f32x4_abs(z), mx = wasm_v128_and(wasm_f32x4_ge(ax, ay), wasm_f32x4_ge(ax, az)), my = wasm_v128_andnot(wasm_f32x4_ge(ay, az), mx), im = DIV(K_(1), SEL(ax, SEL(ay, az, my), mx)), side = SEL(x, SEL(y, z, my), mx), pu = MUL(SEL(y, x, mx), im), pv = MUL(SEL(y, z, wasm_v128_not(wasm_v128_or(mx, my))), im);
   const int n = t->N >> 1; const V sc = K_(s1 * n), of = K_(.5f * n), u = wasm_i32x4_trunc_sat_f32x4(ADD(MUL(MUL(pu, SUB(K_(A_), MUL(wasm_f32x4_abs(pu), K_(B_)))), sc), of)), v = wasm_i32x4_trunc_sat_f32x4(ADD(MUL(MUL(pv, SUB(K_(A_), MUL(wasm_f32x4_abs(pv), K_(B_)))), sc), of));
-  const V f = wasm_i32x4_sub(wasm_i32x4_splat(4), wasm_v128_or(wasm_v128_and(mx, wasm_i32x4_splat(4)), wasm_v128_and(my, wasm_i32x4_splat(2)))), i = wasm_i32x4_add(wasm_i32x4_mul(wasm_i32x4_add(wasm_i32x4_mul(wasm_i32x4_add(f, wasm_u32x4_shr(side, 31)), wasm_i32x4_splat(n)), v), wasm_i32x4_splat(n)), u); const u8 *g = (const u8 *)t->geo[1] + 2;
-  return ADD(K_(P.hmin), MUL(K_(hk), wasm_f32x4_make(g[wasm_i32x4_extract_lane(i, 0) * 4], g[wasm_i32x4_extract_lane(i, 1) * 4], g[wasm_i32x4_extract_lane(i, 2) * 4], g[wasm_i32x4_extract_lane(i, 3) * 4])));
+  const V f = wasm_i32x4_sub(wasm_i32x4_splat(4), wasm_v128_or(wasm_v128_and(mx, wasm_i32x4_splat(4)), wasm_v128_and(my, wasm_i32x4_splat(2)))), i = wasm_i32x4_add(wasm_i32x4_mul(wasm_i32x4_add(wasm_i32x4_mul(wasm_i32x4_add(f, wasm_u32x4_shr(side, 31)), wasm_i32x4_splat(n)), v), wasm_i32x4_splat(n)), u); const u8 *g = t->height;
+  return ADD(K_(P.hmin), MUL(K_(hk), wasm_f32x4_make(g[wasm_i32x4_extract_lane(i, 0)], g[wasm_i32x4_extract_lane(i, 1)], g[wasm_i32x4_extract_lane(i, 2)], g[wasm_i32x4_extract_lane(i, 3)])));
 }
 static inline V gap4(const Tex *t, V x, V y, V z, V q, f32 hk, f32 s1) { /* 视线上这一点离地面还有多高 */
   const f32 *m = P.m; return SUB(SUB(wasm_f32x4_sqrt(ADD(q, MUL(z, z))), K_(1)), high4(t, ADD(ADD(MUL(x, K_(m[0])), MUL(y, K_(m[3]))), MUL(z, K_(m[6]))), ADD(ADD(MUL(x, K_(m[1])), MUL(y, K_(m[4]))), MUL(z, K_(m[7]))), ADD(ADD(MUL(x, K_(m[2])), MUL(y, K_(m[5]))), MUL(z, K_(m[8]))), hk, s1));
 }
-static V march4(const Tex *t, V x, V y, V q, f32 top, f32 s1, f32 hk, int near, V *ok) { /* 沿视线一步步找和地形的交点，返回深度；ok：碰到了 */
+
+/* 天王星的大部分地表接近海平面，少数冰峰把求交起点推到了球外很远。
+   将可能高出基准面的贴面块保守投影到视平面。每格只记录可能遇到的最大半径。
+   只跳过肯定在地表之外的步子，保留原步长、求交精度和所有地形阴影。 */
+#define GRID 128
+#define SCALE (GRID / 3.f)
+static f32 roof[GRID][GRID];
+static inline int cell(f32 x) { return (int)clampf(x * SCALE + GRID * .5f, 0, GRID - 1); }
+static inline f32 uncube(f32 u) {
+  return 2 * u / (A_ + sqrtf(A_ * A_ - 4 * B_ * fabsf(u)));
+}
+static void project(const Tex *t, f32 hk, f32 s1) {
+  const f32 floor = 1.025f, *m = P.m;
+  for (int j=0; j<GRID; j++) for (int i=0; i<GRID; i++) roof[j][i] = floor;
+  for (int f=0; f<6; f++) for (int j=0; j<MASK; j++) for (int i=0; i<MASK; i++) {
+    int peak = t->peak[(f*MASK+j)*MASK+i];
+    const f32 hi = 1 + P.hmin + peak * hk + .0001f;
+    if (hi <= floor) continue;
+    const f32 a = uncube(((i+.5f)/MASK - .5f)/s1);
+    const f32 b = uncube(((j+.5f)/MASK - .5f)/s1);
+    const f32 d = (f & 1) ? -1.f : 1.f;
+    const f32 x = f<2 ? d : a, y = f<2 ? a : f<4 ? d : b, z = f<4 ? b : d;
+    const f32 r = (floor + hi) * .5f / sqrtf(1+a*a+b*b);
+    const f32 cx = r*(m[0]*x+m[1]*y+m[2]*z), cy = r*(m[3]*x+m[4]*y+m[5]*z);
+    /* 逆映射导数在有效范围小于 1.4，归一化不放大块内距离。加上高度半幅和四像素组余量。 */
+    const f32 e = hi * 2.1f / MASK + (hi-floor)*.5f + 4/P.radius;
+    int x1=cell(cx+e), y1=cell(cy+e);
+    for (int row=cell(cy-e); row<=y1; row++) for (int col=cell(cx-e); col<=x1; col++)
+      if (hi > roof[row][col]) roof[row][col] = hi;
+  }
+}
+static V march4(const Tex *t, V x, V y, V q, f32 top, f32 s1, f32 hk, int near, f32 bound, V *ok) { /* 沿视线一步步找和地形的交点，返回深度；ok：碰到了 */
   f32 bot = 1 + P.hmin; { const f32 hi = P.hmin + hk * ((near >> 8) + 1), lo = P.hmin + hk * ((near & 255) - 1), q1 = L4(q, 1), w = (1 + hi) * (1 + hi) - q1; if (w > .1f && (hi - lo) * (hi - lo) * q1 < .0081f * w) { top = 1 + hi; bot = 1 + lo; } } /* 附近高低差不大时只在这一小段里找 */
   const V zt = wasm_f32x4_sqrt(MAX(K_(0), SUB(K_(top * top), q))), w = SUB(K_(bot * bot), q), zb = SEL(wasm_f32x4_sqrt(MAX(K_(0), w)), MUL(zt, K_(-.25f)), wasm_f32x4_gt(w, K_(0))), len = SUB(zt, zb); f32 lm = 0; for (int k = 0; k < 4; k++) { f32 l = wasm_f32x4_extract_lane(len, 0); if (k == 1) l = L4(len, 1); if (k == 2) l = L4(len, 2); if (k == 3) l = L4(len, 3); if (l > lm) lm = l; }
   const int n = (int)clampf(lm * P.radius * P.step, 4, 32); const V st = MUL(len, K_(1.f / n)); V z = zt, was = zt, lo = zt, hi = zt, hit = K_(0);
-  for (int k = 0; k <= n; k++) { const V in = wasm_v128_andnot(wasm_f32x4_le(gap4(t, x, y, z, q, hk, s1), K_(0)), hit); lo = SEL(z, lo, in); hi = SEL(was, hi, in); hit = wasm_v128_or(hit, in); if (wasm_i32x4_all_true(hit)) break; was = z; z = SUB(z, st); }
+  int k = 0;
+  if (top > bound) {
+    V stop = SUB(K_(bound * bound), q);
+    while (k <= n && wasm_i32x4_all_true(wasm_f32x4_gt(MUL(z,z), stop))) {
+      was = z; z = SUB(z, st); k++;
+    }
+  }
+  for (; k <= n; k++) { const V in = wasm_v128_andnot(wasm_f32x4_le(gap4(t, x, y, z, q, hk, s1), K_(0)), hit); lo = SEL(z, lo, in); hi = SEL(was, hi, in); hit = wasm_v128_or(hit, in); if (wasm_i32x4_all_true(hit)) break; was = z; z = SUB(z, st); }
   const V in0 = wasm_v128_andnot(wasm_f32x4_gt(w, K_(0)), hit); lo = SEL(zb, lo, in0); hi = SEL(zb, hi, in0); hit = wasm_v128_or(hit, in0); /* 从缝里漏过去的，就落在最低处，不留黑洞 */
   if (!wasm_v128_any_true(hit)) { *ok = hit; return lo; }
   for (int b = 0; b < 3; b++) { const V mid = MUL(ADD(lo, hi), K_(.5f)), in = wasm_f32x4_le(gap4(t, x, y, mid, q, hk, s1), K_(0)); lo = SEL(mid, lo, in); hi = SEL(hi, mid, in); }
@@ -112,14 +163,17 @@ static inline int roughAt(const Tex *t, f32 x, f32 y, f32 z, f32 s1) { Hit h = c
 EXPORT(globe) void globe(const Tex *t, u32 *out, int S, int y0, int y1) { /* 画到 S×S 的图里，球心在正中 */
   const f32 R = P.radius, iR = 1 / R, s1 = (f32)(t->N - 4) / t->N * .5f, hk = (P.hmax - P.hmin) / 255, half = S * .5f, *m = P.m; const int rugged = P.far == 0 && P.hmax - P.hmin > .02f, rings = P.ring[4] > 0;
   const f32 top = rugged ? 1 + P.hmax : 1, ext = 1 + P.atm[1] * 5, outer = top > ext ? top : ext, in = 1 - P.atm[0] * 5; const V zero = K_(0), one = K_(1), four = wasm_f32x4_make(0, 1, 2, 3); const u32 NN = t->N;
+  const int bounded = rugged && P.bounds && t->N == 1024;
+  if (bounded) project(t, hk, s1);
   for (int j = y0; j < y1; j++) { const f32 y = (half - j - .5f) * iR; u32 *o = out + j * S; const f32 w2 = outer * outer - y * y; int a = 0, b = S;
     if (w2 <= 0) { for (int i = 0; i < S; i++) o[i] = 0; continue; } { f32 w = sqrtf(w2) * R; a = (int)(half - w) & ~3; if (a < 0) a = 0; b = (int)(half + w) + 2; if (b > S) b = S; for (int i = 0; i < a; i++) o[i] = 0; for (int i = b; i < S; i++) o[i] = 0; }
     for (int i = a; i < b; i += 4) {
       const V x = MUL(ADD(four, K_(i + .5f - half)), K_(iR)), yy = K_(y), q = ADD(MUL(x, x), K_(y * y)), rr = wasm_f32x4_sqrt(q); const f32 near = L4(rr, 0) < L4(rr, 3) ? L4(rr, 0) : L4(rr, 3), farr = L4(rr, 0) > L4(rr, 3) ? L4(rr, 0) : L4(rr, 3);
       V cov = MIN(one, MAX(zero, ADD(MUL(SUB(one, rr), K_(R)), K_(.5f)))), z = wasm_f32x4_sqrt(MAX(zero, SUB(one, q))), iv = farr > 1 ? DIV(one, MAX(one, rr)) : one, px = MUL(x, iv), py = MUL(yy, iv), r_ = zero, g_ = zero, b_ = zero;
-      if (rugged && near < top) { f32 xm = L4(px, 1), ym = L4(py, 1), zm = L4(z, 1); int rough = roughAt(t, m[0] * xm + m[3] * ym + m[6] * zm, m[1] * xm + m[4] * ym + m[7] * zm, m[2] * xm + m[5] * ym + m[8] * zm, s1);
+      const f32 bound = bounded ? roof[cell(y)][cell(L4(x,1))] : top;
+      if (rugged && near < bound) { f32 xm = L4(px, 1), ym = L4(py, 1), zm = L4(z, 1); int rough = roughAt(t, m[0] * xm + m[3] * ym + m[6] * zm, m[1] * xm + m[4] * ym + m[7] * zm, m[2] * xm + m[5] * ym + m[8] * zm, s1);
         if (!rough) { xm = L4(x, 2); f32 w = top * top - xm * xm - y * y; if (w > 0) { zm = sqrtf(w); rough = roughAt(t, m[0] * xm + m[3] * y + m[6] * zm, m[1] * xm + m[4] * y + m[7] * zm, m[2] * xm + m[5] * y + m[8] * zm, s1); } }
-        if (rough) { V ok, zz = march4(t, x, yy, q, top, s1, hk, rough, &ok), in = wasm_f32x4_lt(q, K_(top * top)), n = DIV(one, wasm_f32x4_sqrt(MAX(K_(1e-6f), ADD(q, MUL(zz, zz))))); px = SEL(MUL(x, n), px, ok); py = SEL(MUL(yy, n), py, ok); z = SEL(MUL(zz, n), z, ok); cov = SEL(SEL(one, zero, ok), cov, in); } }
+        if (rough) { V ok, zz = march4(t, x, yy, q, top, s1, hk, rough, bound, &ok), in = wasm_f32x4_lt(q, K_(top * top)), n = DIV(one, wasm_f32x4_sqrt(MAX(K_(1e-6f), ADD(q, MUL(zz, zz))))); px = SEL(MUL(x, n), px, ok); py = SEL(MUL(yy, n), py, ok); z = SEL(MUL(zz, n), z, ok); cov = SEL(SEL(one, zero, ok), cov, in); } }
       if (wasm_v128_any_true(wasm_f32x4_gt(cov, zero))) {
         const V dx = ADD(ADD(MUL(px, K_(m[0])), MUL(py, K_(m[3]))), MUL(z, K_(m[6]))), dy = ADD(ADD(MUL(px, K_(m[1])), MUL(py, K_(m[4]))), MUL(z, K_(m[7]))), dz = ADD(ADD(MUL(px, K_(m[2])), MUL(py, K_(m[5]))), MUL(z, K_(m[8]))), ax = wasm_f32x4_abs(dx), ay = wasm_f32x4_abs(dy), az = wasm_f32x4_abs(dz);
         const V mx = wasm_v128_and(wasm_f32x4_ge(ax, ay), wasm_f32x4_ge(ax, az)), my = wasm_v128_andnot(wasm_f32x4_ge(ay, az), mx), mz = wasm_v128_not(wasm_v128_or(mx, my)), ma = SEL(ax, SEL(ay, az, my), mx), im = DIV(one, ma), pu = MUL(SEL(dy, dx, mx), im), pv = MUL(SEL(dy, dz, mz), im), side = SEL(dx, SEL(dy, dz, my), mx);

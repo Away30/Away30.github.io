@@ -262,6 +262,7 @@
     for (var i = 1; i < xs.length; i++) { if (x <= xs[i]) { return ys[i - 1] + (ys[i] - ys[i - 1]) * (x - xs[i - 1]) / (xs[i] - xs[i - 1]); } }
     return ys[ys.length - 1];
   }
+  var syncRoute = null;
   function route(box) {
     var V = window.AwayVoyage; if (!V) { setTimeout(function () { if (box.isConnected) { route(box); } }, 50); return; }
     var list = box.querySelector('.hc-list'), log = el('div', 'hc-log'), hud = el('div', 'hc-hud'), num = txt('b', '', ''), sub = el('p'), main = txt('em', '', ''), rest = txt('span', '', ''), cap = el('div', 'hc-cap'), star = txt('b', '', ''), when = txt('span', '', '');
@@ -362,11 +363,16 @@
     build(); show(); fresh();
     var ro = new ResizeObserver(function () { seat(); }), flip = function () { build(); }, size = function () { if (narrow() !== slim) { build(); } else { seat(); } }; ro.observe(hud); ro.observe(document.querySelector('header') || hud); window.addEventListener('resize', size); if (tall.addEventListener) { tall.addEventListener('change', flip); }
     alive.push(function () { ro.disconnect(); window.removeEventListener('resize', size); if (tall.removeEventListener) { tall.removeEventListener('change', flip); } });
-    loop(box, function (dt, t) {
+    // 浏览器后退会先重建清单，再恢复滚动位置。页面就绪时同步一次，避免等可见性回调才更新读数。
+    function updateRoute(t) {
       if (window.pageYOffset !== seen || dirty) { seen = window.pageYOffset; dirty = false; show(); }
       V.ride(goal, atNow); var w = V.where(), k = w < 0 ? -1 : V.nearest(w); if (k !== cam) { name(k); }
       if (t - ticked > 70) { ticked = t; var km = V.stats(Date.now()).km; if (atNow) { put(main, comma(km) + ' 公里'); put(rest, '每秒多 17 公里'); } if (seen < window.innerHeight) { put(total, comma(km)); } }
-    });
+    }
+    syncRoute = function () { seat(); updateRoute(performance.now()); };
+    alive.push(function () { syncRoute = null; });
+    if (window.pageYOffset) { syncRoute(); }
+    loop(box, function (dt, t) { updateRoute(t); });
   }
 
   // 留言板：一叠金属卡放在原来的评论区上面，见 js/board.js
@@ -613,6 +619,7 @@
     if (s.ready) { go(); } else { s.then(go, function () { /* 保持原页面 */ }); }
   }
   function booted() { // 原站给标题加锚点图标时只认正文的直接子元素，歌名和片名已经包进别的盒子，这里补上
+    if (syncRoute && window.pageYOffset) { syncRoute(); }
     if (window.anchors && document.querySelector('.ap-lyrics, .ap-films')) { window.anchors.add('.ap-air h2, .ap-air h3, .ap-main h2'); }
   }
   window.AwayPages = { run: run, booted: booted }; ['/js/columns.js', '/js/sky.js', '/js/daily.js', '/js/radio.js', '/js/board.js'].forEach(function (u) { var own = el('script'); own.src = u; own.async = false; document.body.appendChild(own); }); run(); style().catch(function () { /* 保持原页面 */ }); // 样式先下载好，从别的栏目飞过来时不用等

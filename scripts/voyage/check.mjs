@@ -21,7 +21,7 @@ const old = mkdtempSync(join(tmpdir(), 'voyage-'));
 execFileSync('sh', ['-c', `git archive "$1" | tar x -C "$2"`, 'sh', BASE, old], { cwd: ROOT });
 const files = git('ls-tree', '-r', BASE, '--name-only').split('\n').filter(Boolean);
 const changed = files.filter((f) => !existsSync(join(ROOT, f)) || !readFileSync(join(ROOT, f)).equals(readFileSync(join(old, f))));
-ok('原站文件只改了样式、一个脚本，和“关于”的介绍、头像', changed.every((f) => ['css/cyberpunk.css', 'js/cyberpunk.js', 'about/index.html', 'img/avatar.png'].includes(f)), changed.join(', '));
+ok('原站文件只改了样式、导航与搜索脚本，和“关于”的介绍、头像', changed.every((f) => ['css/cyberpunk.css', 'js/cyberpunk.js', 'js/local-search.js', 'about/index.html', 'img/avatar.png'].includes(f)), changed.join(', '));
 
 const TYPE = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', json: 'application/json', webp: 'image/webp', avif: 'image/avif', bin: 'application/octet-stream', jpg: 'image/jpeg', png: 'image/png', gif: 'image/gif', xml: 'application/xml', webm: 'video/webm', mp4: 'video/mp4' };
 const serve = (dir) => new Promise((done) => {
@@ -77,17 +77,19 @@ const navigate = async () => {
   await p.click('#navbar .nav-link[href="/board/"]'); await idle(p); ok('从最远的冥王星返航到留言板', await at() === '/board/ saturn 留言板', await at());
   // 飞行时内容一直在前面：换字要快，之后到落地为止文字不能再消失
   const seen = await p.evaluate(async () => {
-    const t0 = performance.now(); let blank = 0, swapped = 0, flying = 0, last = t0; window.AwayVoyage.go('/categories/');
+    const t0 = performance.now(); let blank = 0, swapped = 0, flying = 0, last = t0, minOpacity = 1; window.AwayVoyage.go('/categories/');
     while (window.AwayVoyage.state().busy) {
       await new Promise((r) => requestAnimationFrame(r)); const now = performance.now(), e = document.querySelector('#board > *');
       if (window.AwayVoyage.state().u !== null) flying += now - last;
       if (!swapped && /笔记/.test(e.textContent) && !/共计/.test(e.textContent)) swapped = now - t0;
-      if (+getComputedStyle(e).opacity < 0.5 || +getComputedStyle(document.querySelector('main')).opacity < 0.5) blank += now - last;
+      const opacity = +getComputedStyle(e).opacity * +getComputedStyle(document.querySelector('main')).opacity;
+      minOpacity = Math.min(minOpacity, opacity);
+      if (opacity < 0.5) blank += now - last;
       last = now;
     }
-    return { blank, swapped, flying };
+    return { blank, swapped, flying, minOpacity };
   });
-  ok(`飞行时内容一直可见（${Math.round(seen.swapped)} 毫秒换好，飞行 ${Math.round(seen.flying)} 毫秒）`, seen.swapped > 0 && seen.swapped < 900 && seen.blank < 450 && seen.flying > 1500, JSON.stringify(seen));
+  ok(`飞行时内容一直可见（${Math.round(seen.swapped)} 毫秒换好，飞行 ${Math.round(seen.flying)} 毫秒）`, seen.swapped > 0 && seen.swapped < 900 && seen.blank < 450 && seen.minOpacity >= .8 && seen.flying > 1500, JSON.stringify(seen));
   await p.evaluate((u) => { window.AwayVoyage.go(u); }, '/2023/01/23/' + encodeURIComponent('电影票根博物馆') + '/'); await p.waitForTimeout(300); await idle(p); await p.waitForTimeout(600); await p.evaluate(() => window.scrollTo({ top: 1500, behavior: 'instant' })); await p.waitForTimeout(60); // 刚滚完马上点，位置也要记住
   await p.evaluate(() => document.querySelector('#navbar .nav-link[href="/categories/"]').click()); /* 不用 p.click：顶栏已经滚出屏幕，它会先把页面往上滚，记下的位置就不是 1500 了 */ await p.waitForTimeout(300); await idle(p); await p.goBack(); await p.waitForTimeout(300); await idle(p); await p.waitForTimeout(600); const back = await p.evaluate(() => Math.round(window.scrollY)); ok('后退回到上次读到的位置', Math.abs(back - 1500) < 60, back);
   for (const h of ['/categories/', '/tags/', '/']) await p.click(`#navbar .nav-link[href="${h}"]`);
@@ -194,7 +196,21 @@ const journey = async () => {
   // 点条目再后退，回到刚才读到的地方
   await to('《银河护卫队3》'); await p.waitForTimeout(300); await idle(p); const was = [await p.evaluate(() => Math.round(window.scrollY)), await at()]; await p.click('.hc-list .hc-on a'); await p.waitForSelector('.ap-ticket'); await p.waitForTimeout(300); await idle(p); await p.waitForTimeout(300);
   ok('航程：点电影停在那张票上', await p.evaluate(() => { const t = document.querySelectorAll('.ap-ticket')[2].getBoundingClientRect().top; return t > 40 && t < 140; }));
+  // 后退时先不通知航程动画清单已进入视口，首次读数仍应随滚动位置同步恢复。
+  await p.evaluate(()=>{
+    const observe=IntersectionObserver.prototype.observe;
+    IntersectionObserver.prototype.observe=function(node) {
+      if (!node.classList.contains('hc')) return observe.call(this,node);
+      IntersectionObserver.prototype.observe=observe;
+      window.resumeJourney=()=>observe.call(this,node);
+    };
+  });
   await p.goBack(); await p.waitForSelector('.hc-live'); await p.waitForTimeout(400); await idle(p); await p.waitForTimeout(500); const back = [await p.evaluate(() => Math.round(window.scrollY)), await at()]; ok('航程：后退回到刚才读到的地方', Math.abs(back[0] - was[0]) < 60 && back[1] === was[1], JSON.stringify([was, back]));
+  ok('航程：还没收到可见性通知就能恢复读数', await p.evaluate(()=>{
+    if (!window.resumeJourney) return false;
+    window.resumeJourney(); delete window.resumeJourney;
+    return Number(document.querySelector('.hc-hud b').textContent)>0 && !!document.querySelector('.hc-on a');
+  }));
   await p.click('#navbar .nav-link[href="/tags/"]'); await p.waitForTimeout(200); await idle(p); await p.waitForTimeout(300);
   ok('航程：离开后收干净，没有整页刷新、没有报错', await p.evaluate(() => window.stay === 1 && !document.querySelector('.hc') && !document.documentElement.classList.contains('at-voyage') && window.AwayVoyage.state().p === null && window.AwayVoyage.state().here === 'jupiter') && !errors.length, errors.join()); await x.close();
 };
@@ -224,6 +240,11 @@ const planets = async () => {
   await p.goto(B.url + '/', { waitUntil: 'load' }); await p.waitForFunction(() => window.AwayVoyage && window.AwayRadio); await p.evaluate(() => { window.stay = 1; window.AwayVoyage.pinned = true; });
   const name = (id) => songs.find((s) => s.id === id).title, want = (id) => `/radio/#${id} ${id} ${name(id)}`, playing = () => p.waitForFunction(() => document.querySelector('.ra-c.ra-play') && !/^0:00/.test(document.querySelector('.ra-c b').textContent), null, { timeout: 8000 }).then(() => true, () => false);
   await p.click('#navbar .nav-link[href="/radio/"]'); await p.waitForSelector('.ra-live'); await idle(p); ok('电台：从首页飞过去，停在今天这首', await at(p) === want(today.song), await at(p));
+  ok('电台：默认展开见闻，一次列出所有已收录的歌词段落', await p.evaluate(() => {
+    const current = document.querySelector('.ra-live li.ra-on'), parts = [...current.querySelectorAll('.ra-w p')];
+    return current.querySelector('.ra-f')?.open && parts.length > 0 && parts.every((line,i) =>
+      line.offsetHeight > 0 && getComputedStyle(line).opacity === '1' && (!i || line.offsetTop >= parts[i-1].offsetTop + parts[i-1].offsetHeight));
+  }));
   // 歌词和感想是从原来那篇歌词集抄出来的，一个字都不能差（以后新加的歌不在原文里，不比）
   const lost = await p.evaluate(async ([path, list]) => { const flat = (v) => v.replace(/\s+/g, ''), d = new DOMParser().parseFromString(await (await fetch(path)).text(), 'text/html'), all = flat(d.querySelector('.markdown-body').textContent), miss = []; list.forEach((s) => { [...s.lyrics.flat(), s.note].forEach((l) => { if (!all.includes(flat(l))) miss.push(`${s.id}：${l}`); }); }); return miss; }, ['/2022/03/21/' + encodeURIComponent('歌词集（持续更新）') + '/', songs.filter((s) => s.date < '2023-08-01')]); ok('电台：歌词和感想与原来的歌词集一字不差', !lost.length, lost.join('\n      '));
   await p.click('.ra-c > button'); ok('电台：点一下就放', await playing()); await p.waitForFunction(() => !document.querySelector('.ra-play'), null, { timeout: 8000 }).catch(() => {}); ok('电台：放完停下，时间走到头', await p.evaluate(() => document.querySelector('.ra-c b').textContent) === '0:03 / 0:03');
@@ -261,6 +282,10 @@ const paper = async () => {
   ok('日报：发新歌的当天和第二天放新歌，头版是它的见闻（没稿子就放歌词和新写的感想），之前的往期不变', pick(day) === 'new' && pick(add(day, 1)) === 'new' && pick(add(day, 2)) !== 'new' && !bare.includes('星球见闻') && bare.includes(D.songs[0].note) && html(more, day, day).includes('星球见闻') && html(more, day, day).includes('/img/radio/new-near.webp') && run.slice(0, 40).every((r) => html(more, r.day, day) === html(D, r.day, day)));
   const t = await open({ viewport: { width: 1440, height: 900 } }), { p, errors } = t, now = add(D.first, 3), seen = () => p.evaluate(() => `${document.querySelector('.np').dataset.day}${window.location.hash} ${window.scrollY} ${[...document.querySelectorAll('.np-more a')].map((a) => a.textContent)}`), live = (d) => p.waitForFunction((v) => document.querySelector('.np')?.dataset.live && document.querySelector('.np').dataset.day === v, d, { timeout: 15000 }).then(() => true, () => false), step = async (name, d, want) => ok(name, await live(d) && (await idle(p), await p.waitForTimeout(150), await seen()) === want, await seen());
   await p.clock.setFixedTime(new Date(`${now}T04:00:00Z`)); await p.goto(B.url + '/daily/', { waitUntil: 'load' }); await step('日报：打开就是当天那一期', now, `${now} 0 上一期`); await p.evaluate(() => { window.stay = 1; });
+  const dateBox = p.locator('.np-pick input');
+  ok('日报：可选日期从创刊到当天', await dateBox.getAttribute('min') === D.first && await dateBox.getAttribute('max') === now);
+  await dateBox.fill(D.first); await step('日报：直接选创刊日', D.first, D.first+'#'+D.first+' 0 下一期');
+  await p.click('.np-more .np-today'); await step('日报：从页尾回到今天', now, now+' 0 上一期');
   await p.click('.np-more a'); const d2 = add(now, -1); await step('日报：翻到上一期，回到页首', d2, `${d2}#${d2} 0 上一期,下一期`); await p.click('.np-more a'); await live(add(now, -2)); await p.click('.np-more a'); await step('日报：创刊那期没有上一期', D.first, `${D.first}#${D.first} 0 下一期`);
   await p.click('#navbar .nav-link[href="/radio/"]'); await p.waitForSelector('.ra-live'); await p.waitForTimeout(200); await idle(p);
   ok('日报：离开后退出低空并清掉头图样式', await p.evaluate(() => !document.documentElement.classList.contains('np-live') && window.AwayVoyage.state().land === 0));
@@ -380,7 +405,31 @@ const columns = async () => {
   await to('/archives/'); await ready('archive'); await checkScroll(); await p.waitForTimeout(1800); const y22 = urls.filter((u) => u.startsWith('/2022/')), a = await seen('.co-item'); ok('归档：2022 年在月球上，文章都列着', await head() === '2022' && a.length === y22.length && await p.evaluate(() => window.AwayVoyage.at()) === 'moon', `${await head()} ${a}`);
   await foot('2023'); await p.waitForTimeout(400); await p.waitForFunction(() => window.AwayVoyage.at() === 'y2023', null, { timeout: 15000 }).catch(() => 0); await p.waitForTimeout(1200); ok('归档：换到 2023 年，飞到另一颗星球', await head() === '2023' && (await seen('.co-item')).length === urls.filter((u) => u.startsWith('/2023/')).length && await p.evaluate(() => window.AwayVoyage.at()) === 'y2023' && await path() === '/archives/2023/', `${await head()} ${await p.evaluate(() => window.AwayVoyage.at())} ${await path()}`);
   await to('/categories/'); await ready('category'); await checkScroll(); await p.waitForTimeout(1500); const c = await seen('.co-item'); ok('分类：每篇文章都在轨道上', c.length === urls.length, c.join()); await foot('随笔'); await p.waitForTimeout(3200); const c1 = await seen('.co-item'); ok('分类：点一个，只剩这一类', await head() === '随笔' && c1.length === 3 && await path() === '/categories/随笔/', `${await head()} ${c1}`);
-  await to('/talking/'); await ready('talking'); const say = () => p.locator('.co-say').innerText().then((v) => v.replace(/\s/g, '')); ok('talking：先看到最近的一句', await say() === says.map((s) => s).sort((m, n) => (m.date < n.date ? 1 : -1))[0].text.replace(/\s/g, ''), await say()); await foot(says[0].date.replace(/-/g, '.')); await p.waitForTimeout(3600); ok('talking：换一句；原来的评论还在下面', await say() === says[0].text.replace(/\s/g, '') && await p.evaluate(() => { const e = document.querySelector('#comments'); return e && e.getBoundingClientRect().top >= innerHeight && getComputedStyle(e.closest('#board > *')).display !== 'none'; }), await say());
+  await to('/talking/'); await ready('talking');
+  if (!says.length) {
+    ok('talking：空模板保留星球，不显示短句和日期', await p.evaluate(() =>
+      window.AwayVoyage.at() === 'uranus' && !document.querySelector('.co-talking .co-say, .co-talking .co-foot, .co-talking canvas')));
+  } else {
+    const say = () => p.locator('.co-say').innerText().then(v => v.replace(/\s/g, ''));
+    const list = says.slice().sort((a,b) => a.date.localeCompare(b.date));
+    ok('talking：先看到最近的一句', await say() === list.at(-1).text.replace(/\s/g, ''), await say());
+    await foot(list[0].date.replace(/-/g, '.')); await p.waitForTimeout(3600);
+    ok('talking：按日期切换短句', await say() === list[0].text.replace(/\s/g, ''), await say());
+  }
+  ok('talking：保留下方评论区', await p.evaluate(() => {
+    const e = document.querySelector('#comments');
+    return e && e.getBoundingClientRect().top >= innerHeight && getComputedStyle(e.closest('#board > *')).display !== 'none';
+  }));
+  const sample = await open({ reducedMotion: 'reduce' });
+  await sample.x.route('**/data/talking.json', route => route.fulfill({json: [
+    {date:'2026-01-02', text:'B'}, {date:'2026-01-01', text:'A'}
+  ]}));
+  await sample.p.goto(B.url + '/talking/');
+  const phrase = sample.p.locator('.co-say');
+  const latest = await phrase.innerText();
+  await sample.p.locator('.co-foot > *').first().click();
+  ok('talking：重新填入数据后仍能按日期切换', latest === 'B' && await phrase.innerText() === 'A' && !sample.errors.length);
+  await sample.x.close();
   await to('/about/'); await ready('about'); await checkScroll(); const who = await p.locator('.co-who .co-ear').allInnerTexts(), src = await p.evaluate(() => document.querySelector('.page-content p').innerText.split('\n')); await p.waitForTimeout(2500); ok('关于：介绍和页面里写的一致，头像画出来了', who.length === 1 + src.length && src.every((s, i) => s.trim() === who[i + 1]) && await p.evaluate(() => { const e = document.querySelector('.co canvas'), k = e.width / innerWidth, d = e.getContext('2d').getImageData(100 * k, 100 * k, 320 * k, 300 * k).data; let n = 0; for (let i = 3; i < d.length; i += 4) n += d[i] > 120; return n > 2000; }), who.join('|'));
   await to('/'); ok('离开后收干净、没有整页刷新、没有报错', await p.evaluate(() => window.stay === 1 && !document.querySelector('.co') && !/co-/.test(document.documentElement.className) && document.querySelector('header').offsetHeight > 300) && !errors.length, errors.join()); await x.close();
   await Promise.all([['/tags/', 'tags'], ['/archives/', 'archive'], ['/categories/', 'category'], ['/talking/', 'talking'], ['/about/', 'about']].map(async ([u, k]) => { // 手机：不横向溢出，字都在屏幕宽度里
@@ -444,11 +493,37 @@ const resolution = async () => {
   await p.route('**/js/voyage.js', async route => {
     const source = readFileSync(join(ROOT,'js/voyage.js'),'utf8');
     const hook = `
+      window.icePar = (a,spin,r,h) => globePar(GLOBES.uranus,a,spin,r,{h:h,N:1024});
       window.checkResolution = function () {
+        // 模拟两批同名分片交错到达。先退回上次的迟到分片，再拼四段新画面。
+        const loading = orbs.uranus = {id:'uranus',loadId:41,backup:setTimeout(()=>{},10000)};
+        const timer = loading.backup;
+        heard({data:{decoding:'uranus',loadId:40}});
+        const ignored = !loading.decoding && loading.backup===timer;
+        heard({data:{decoding:'uranus',loadId:41}});
+        const delayed = loading.decoding && loading.backup!==timer;
+        heard({data:{ready:'uranus'}});
+        const priority = ignored && delayed && !loading.backup && loading.ready;
+        var freed = 0, o = orbs.uranus = { id:'uranus', tag:12, parts:4, got:[], ws:[1,2,3,4],
+          sent:performance.now()-24, busy:true, asked:300, askedSpin:17 };
+        heard({data:{id:'uranus',tag:11,bmp:{close:function(){freed++}}}});
+        var stale = freed === 1 && !o.got.length && o.busy;
+        [2,0,3,1].forEach(function(y) {
+          var part = sheet(4,1); part.close = function(){freed++;};
+          heard({data:{id:'uranus',tag:12,y:y,bmp:part,ms:22}});
+        });
+        var joined = !o.busy && o.n===1 && freed===5 && o.spin===17 &&
+          Math.abs(o.ms - (performance.now()-o.sent)) < 8;
+        delete orbs.uranus;
         var sampled = [], reloads = 0;
         gpu = {}; tier = 2; dropped = -20000;
         resize();
         var full = [W*D,H*D], capped = scaleFor(3840,2160);
+        gpu = null;
+        var cpu = scaleFor(W,H);
+        compact = true;
+        var economy = scaleFor(W,H);
+        compact = false; gpu = {};
         var oldWake = wake; wake = function () { reloads++; };
         function run(frames, flying, cost) {
           for (var i = 0; i < frames; i++) recover(1/60, cost, flying);
@@ -473,17 +548,60 @@ const resolution = async () => {
         var landing = primed.a === 0 && Math.abs(primed.R - docked.s * 10 * D / GLOBES.moon.w) < 1;
         trip = null;
         solid('moon',docked.x,docked.y,docked.s,1,0,0);
-        return {full:full,capped:capped,tiers:sampled,reloads:desktopReloads,mobileTier:mobileTier,landing:landing,shown:shown};
+        return {priority:priority,stale:stale,joined:joined,full:full,cpu:cpu,economy:economy,capped:capped,tiers:sampled,reloads:desktopReloads,mobileTier:mobileTier,landing:landing,shown:shown};
       };`;
     await route.fulfill({contentType:'text/javascript',body:source.replace('  start();',hook)});
   });
   await p.goto(B.url + '/', {waitUntil:'load'});
   await p.waitForFunction(()=>window.checkResolution);
   const q = await p.evaluate(()=>window.checkResolution());
+  ok('天王星下载完成后优先解码大图，旧请求不影响回退计时',q.priority,JSON.stringify(q));
+  ok('后台绘制：忽略上一趟的迟到分片，按完整一帧的实际耗时和角度更新', q.stale && q.joined, JSON.stringify(q));
   ok('显卡慢时按到站尺寸预绘，远景小图不接替高清停靠图', q.landing && q.shown === 2, JSON.stringify(q));
   ok('手机待机限帧时仍能恢复画质', q.mobileTier === 1, JSON.stringify(q));
+  ok('后台绘制：先保留屏幕分辨率，持续超载后允许降低画布尺寸', q.cpu === 1.25 && q.economy === 1, JSON.stringify(q));
   ok('高分屏：125% 缩放保留物理像素，超大画布限制开销', q.full.join() === '2560,1600' && q.capped === 1, JSON.stringify(q));
   ok('连续稳定后只升一档，飞行和重负载期间不升档', q.tiers.join() === '2,2,2,1,1' && q.reloads === 1 && !errors.length, JSON.stringify(q)+errors.join());
+  // 用真实贴图分别启用和关闭高度上界。包含飞行视角、临边冰峰、非整数半径和分片。
+  const diffs = await p.evaluate(async () => {
+    const worker = new Worker('/js/globe.js');
+    const send = msg => new Promise((resolve,reject) => {
+      const timeout = setTimeout(()=>reject(new Error('等待天王星超时')),30000);
+      worker.onmessage = ({data}) => {
+        clearTimeout(timeout);
+        if (data.fail) reject(new Error(data.why));
+        else resolve(data);
+      };
+      worker.onerror = event => { clearTimeout(timeout); reject(new Error(event.message)); };
+      worker.postMessage(msg);
+    });
+    try {
+      const {uranus:{h}} = await (await fetch('/img/voyage/globe.json')).json();
+      await send({op:'load',id:'uranus',N:1024,cyan:true,thr:Math.round(.012*255/(h[1]-h[0])),
+        c:'/img/voyage/uranus-c.webp',g:'/img/voyage/uranus-g.webp'});
+      let tag=0, different=0;
+      for (const [a,spin,r,y0] of [[0,0,516.129,0],[0,90,315,0],[-25,148,145,37],[22,270,96,0]]) {
+        const size=Math.ceil(r*1.18)*2, par=window.icePar(a,spin,r,h);
+        if (par[60]!==1) throw new Error('天王星未启用高度上界');
+        const canvas=document.createElement('canvas');
+        canvas.width=size; canvas.height=size-y0;
+        const ctx=canvas.getContext('2d',{willReadFrequently:true});
+        ctx.globalCompositeOperation='copy';
+        async function pixels() {
+          const {bmp}=await send({op:'draw',id:'uranus',par,size,y0,tag:++tag});
+          ctx.drawImage(bmp,0,0); bmp.close();
+          return new Uint32Array(ctx.getImageData(0,0,size,size-y0).data.buffer);
+        }
+        const fast=await pixels();
+        par[60]=0;
+        const full=await pixels();
+        if (!full.some(v=>v)) throw new Error('球面为空');
+        for (let i=0;i<full.length;i++) if (full[i]!==fast[i]) different++;
+      }
+      return different;
+    } finally { worker.terminate(); }
+  });
+  ok('天王星四种视角和尺寸逐像素一致', diffs===0 && !errors.length, diffs+' 个不同像素 '+errors.join());
   await x.close();
 };
 
@@ -583,7 +701,147 @@ const compatibility = async () => {
   ok('横屏归档切换年份，文章与年份、导航互不遮挡', first && await fits() && !errors.length, errors.join());
   await x.close();
 };
-const only = process.env.ONLY && process.env.ONLY.split(','), jobs = { compare, degrade, radio, tickets, board, frame, journey, journeyElse, planets }, heavy = { navigate, slow, columns, paper, living, lowland, graphics, resolution, postcards, home, compatibility };
+// 短屏菜单和标签详情。用真实的触摸事件测入口，用控件边界测文字能否点到。
+const compactPages = async () => {
+  const {p,x,errors} = await open({viewport:{width:740,height:360},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+  const fetched = [];
+  p.on('request', r=>{ if (/\/(jupiter|ice)-.*-s\.webp$/.test(r.url())) fetched.push(r.url()); });
+  await p.addInitScript(()=>{
+    const clear=CanvasRenderingContext2D.prototype.clearRect;
+    window.coDraws=0;
+    CanvasRenderingContext2D.prototype.clearRect=function(...args){
+      if(this.canvas.matches('.co > canvas')) window.coDraws++;
+      return clear.apply(this,args);
+    };
+  });
+  await p.goto(B.url + '/categories/');
+  await p.waitForSelector('.co-category');
+  await p.evaluate(()=>document.fonts.ready.then(()=>true));
+  await p.waitForFunction(()=>window.coDraws>0);
+  await p.waitForTimeout(550);
+  const frozen=await p.evaluate(()=>window.coDraws);
+  await p.waitForTimeout(650);
+  ok('减少动态效果时静置不重画栏目',await p.evaluate(()=>window.coDraws)===frozen);
+  const menu = async () => { await p.tap('#navbar-toggler-btn'); await p.waitForSelector('.navbar-collapse.show'); };
+  const repeat = () => p.evaluate(()=>{
+    const a=document.querySelector('#navbar a[href="/tags/"]');
+    for(let i=0;i<4;i++) a.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}));
+  });
+  await menu();
+  ok('短屏菜单所有栏目、搜索和主题开关都在屏内', await p.evaluate(()=>
+    [...document.querySelectorAll('#navbar .nav-link')].every(n=>{
+      const r=n.getBoundingClientRect();
+      return r.top>=0 && r.bottom<=innerHeight && r.height>=43 && r.left>=0 && r.right<=innerWidth;
+    })));
+  await repeat();
+  await p.tap('#navbar a[href="/categories/"]');
+  await p.waitForSelector('#navbarSupportedContent',{state:'hidden',timeout:3000});
+  ok('点击当前栏目可收起菜单，减少动态效果时不预取实时贴图', !fetched.length);
+  await p.emulateMedia({reducedMotion:'no-preference'});
+  const resume=await p.evaluate(()=>window.coDraws);
+  await p.waitForFunction(n=>window.coDraws>=n+3,resume,{timeout:3000});
+  await menu(); await repeat();
+  await p.waitForTimeout(300);
+  ok('同一入口重复悬停只预取一份贴图',fetched.length>0 && fetched.length===new Set(fetched).size, fetched.join());
+  await p.keyboard.press('Escape');
+  await p.waitForSelector('#navbarSupportedContent',{state:'hidden',timeout:3000});
+  await p.emulateMedia({reducedMotion:'reduce'});
+  await menu(); await p.tap('#navbar a[href="/tags/"]');
+  await p.waitForSelector('.co-tags .co-foot a');
+  await p.locator('.co-foot a').filter({hasText:'感想'}).tap();
+  await p.waitForSelector('.co-list a');
+  for (const [width,height] of [[740,360],[320,568],[390,844]]) {
+    await p.setViewportSize({width,height});
+    await p.waitForTimeout(650);
+    const good = await p.evaluate(()=>{
+      const nodes=[...document.querySelectorAll('.co-tag')].filter(n=>getComputedStyle(n).visibility==='visible');
+      const list=document.querySelector('.co-list').getBoundingClientRect();
+      return nodes.length && nodes.every(n=>n.getBoundingClientRect().bottom<=list.top+1) &&
+        list.bottom<=document.querySelector('.co-foot').getBoundingClientRect().top && document.documentElement.scrollWidth===innerWidth;
+    });
+    ok('标签、文章与导航互不遮挡 '+width+'×'+height,good && !errors.length,errors.join());
+  }
+  await p.goto(B.url+'/voyage/');
+  await p.waitForSelector('.hc-live');
+  ok('减少动态效果时直接显示完整标题，回顶按钮不遮住首屏',await p.evaluate(()=>{
+    const title=document.getElementById('subtitle');
+    return title.textContent.trim()===title.title && !document.querySelector('.typed-cursor') &&
+      getComputedStyle(document.querySelector('#scroll-top-button')).visibility==='hidden';
+  }));
+  await p.keyboard.press('Control+/');
+  const focused=await p.waitForSelector('#local-search-input:focus',{timeout:3500}).catch(()=>null);
+  ok('键盘快捷键打开站内搜索并聚焦输入框',!!focused && !errors.length,errors.join());
+  await x.close();
+};
+
+// 正常打开、首查抢在数据前面、反复开关、网络失败和恢复。保留真实的模态框与搜索入口。
+const search = async () => {
+  for (const failFirst of [false, true]) {
+    const {p,x,errors} = await open({reducedMotion:'reduce'});
+    let requests = 0, release;
+    const waiting = new Promise(resolve => { release = resolve; });
+    await x.route('**/local-search.xml',async route=>{
+      const n=++requests;
+      await waiting;
+      if (failFirst && n===1) return route.abort();
+      return route.continue();
+    });
+    await p.goto(B.url+'/');
+    const openSearch=async()=>{
+      await p.keyboard.press('Control+/');
+      await p.waitForSelector('#local-search-input:focus',{timeout:5000});
+    };
+    await openSearch();
+    const input=p.locator('#local-search-input'), hits=p.locator('.search-list-title');
+    await input.fill('电影');
+    release();
+    if (failFirst) {
+      await p.locator('#local-search-result button').click({timeout:5000});
+      await hits.first().waitFor({timeout:5000});
+      ok('搜索：请求失败可直接重试，不丢失关键词',requests===2 && await input.inputValue()==='电影' && !errors.length,errors.join());
+      await x.close();
+      continue;
+    }
+    await hits.first().waitFor({timeout:5000});
+    ok('搜索：索引未到时输入的关键词也会生效',await hits.first().innerText()==='电影票根博物馆');
+    for (let i=0;i<4;i++) {
+      await p.keyboard.press('Escape');
+      await p.waitForSelector('#modalSearch',{state:'hidden'});
+      await openSearch();
+    }
+    await p.evaluate(()=>{
+      window.searchWrites=0;
+      new MutationObserver(records=>records.forEach(r=>{
+        for(const node of r.addedNodes) if(node.classList?.contains('search-list-title')) window.searchWrites++;
+      })).observe(document.querySelector('#local-search-result'),{childList:true});
+    });
+    await input.fill('电影');
+    await hits.first().waitFor({timeout:5000});
+    ok('搜索：打开五次仍只取一次索引，每次输入只写一份结果',requests===1 && await p.evaluate(()=>window.searchWrites===1));
+    await input.fill('<a href');
+    ok('搜索：代码片段显示原来的尖括号，不插入可点击的 HTML',await p.evaluate(()=>
+      [...document.querySelectorAll('.search-list-content')].some(n=>n.textContent.includes('<a href')) &&
+      !document.querySelector('.search-list-content a')));
+    let misses=[];
+    for (const word of ['+','?','[','(','*','-']) {
+      await input.fill(word);
+      if (!await hits.count() || !await p.evaluate(t=>[...document.querySelectorAll('.search-word')].some(n=>n.textContent===t),word)) misses.push(word);
+    }
+    await input.fill('bs4 xpath');
+    ok('搜索：编程符号按字面匹配，支持多个关键词',!misses.length && await hits.count()===1 && !errors.length,misses.join()+errors.join());
+    await hits.first().click();
+    await idle(p);
+    await p.waitForSelector('.post-content');
+    await p.goBack();
+    await p.waitForSelector('.index-card',{state:'attached'});
+    await idle(p);
+    await openSearch();
+    ok('搜索：进入结果再后退，搜索框可再次打开，关键词已清空',await input.inputValue()==='' && !await hits.count() && requests===1 && !errors.length,errors.join());
+    await x.close();
+  }
+};
+
+const only = process.env.ONLY && process.env.ONLY.split(','), jobs = { compare, degrade, radio, tickets, board, frame, journey, journeyElse, planets }, heavy = { navigate, slow, columns, paper, living, lowland, graphics, resolution, postcards, home, compatibility, compactPages, search };
 const queue = Object.keys(jobs).filter((k) => !only || only.includes(k)); await Promise.all([0, 1, 2, 3].map(async () => { while (queue.length) await jobs[queue.shift()](); })); // 同时最多四组，再多就互相拖慢、误报超时
 for (const k of Object.keys(heavy)) if (!only || only.includes(k)) await heavy[k](); // 实时渲染吃 CPU；navigate 和 slow 要量时间；paper 要连算三年多的报纸，会把这个脚本占住二十多秒，别的组等不到回应就会误报超时。都放在最后一项一项跑
 await browser.close(); A.s.close(); B.s.close(); rmSync(old, { recursive: true, force: true });

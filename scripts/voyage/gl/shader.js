@@ -168,8 +168,10 @@
     ' if(m<20&&f<.5){float h=s==0?vP.z:s==1?10.-r:r-12.4;E*=mix(.45,1.,smoothstep(0.,.45,h));}\n' +
     ' vec3 V=normalize(uE-vP);vec3 H=normalize(uL[2]+V);E+=uLc[2]*pow(max(dot(n,H),0.),24.)*.9*open;o=vec4(al*E*1.25+em,1.);}';
   // 抗锯齿：低空时墙和山脊的边很多，画完再顺一遍边缘；孤零零的一个亮点或暗点也抹掉
-  var EDGE_FS = '#version 300 es\nprecision highp float;uniform sampler2D t;out vec4 o;float L(vec4 c){return dot(c.rgb,vec3(.299,.587,.114))+c.a*.2;}\n' +
+  var EDGE_FS = '#version 300 es\nprecision highp float;uniform sampler2D t;out vec4 o;uniform float ice;float L(vec4 c){return dot(c.rgb,vec3(.299,.587,.114))+c.a*.2;}\n' +
     'void main(){vec2 z=1./vec2(textureSize(t,0)),u=gl_FragCoord.xy*z;vec4 M=texture(t,u),N=texture(t,u+vec2(0,z.y)),S=texture(t,u-vec2(0,z.y)),E=texture(t,u+vec2(z.x,0)),W=texture(t,u-vec2(z.x,0));float m=L(M),n=L(N),s=L(S),e=L(E),w=L(W),lo=min(min(n,s),min(e,w)),hi=max(max(n,s),max(e,w));\n' +
+    // 天王星的细冰缝和站灯只占一两个像素。球内保留局部对比，轮廓仍走原来的抗锯齿。
+    ' if(ice>.5&&M.a>.999&&min(min(N.a,S.a),min(E.a,W.a))>.999){vec3 mean=(N.rgb+S.rgb+E.rgb+W.rgb)*.25;float k=.48*(1.-smoothstep(.09,.34,hi-lo));vec3 v=M.rgb+clamp((M.rgb-mean)*k,vec3(-.032),vec3(.032));o=vec4(clamp(v,0.,1.),M.a);return;}\n' +
     ' if(m>hi+.01||m<lo-.01){M=mix(M,(N+S+E+W)*.25,.75);m=L(M);}\n' +
     ' float a=L(texture(t,u+vec2(-z.x,z.y))),b=L(texture(t,u+z)),c=L(texture(t,u-z)),d=L(texture(t,u+vec2(z.x,-z.y)));lo=min(min(lo,m),min(min(a,b),min(c,d)));hi=max(max(hi,m),max(max(a,b),max(c,d)));if(hi-lo<max(.03,hi*.10)){o=M;return;}\n' +
     ' vec2 g=vec2((c+d+2.*s)-(a+b+2.*n),(a+c+2.*w)-(b+d+2.*e));float k=1./(min(abs(g.x),abs(g.y))+max((a+b+c+d)*.03,.008));g=clamp(vec2(g.x,g.y)*k,-6.,6.)*z;vec4 A=.5*(texture(t,u-g/6.)+texture(t,u+g/6.)),B=A*.5+.25*(texture(t,u-g*.5)+texture(t,u+g*.5));float q=L(B);o=q<lo||q>hi?A:B;}';

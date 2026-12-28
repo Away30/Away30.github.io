@@ -40,6 +40,7 @@
     if (m.ring) { return loadRing(m); }
     if (slots[m.id]) { slots[m.id].dead = true; } var s = slots[m.id] = { N: m.N, t: 0, out: 0, size: 0, ra: m.ra, hue: m.glow || !!m.cyan };
     return Promise.all([fetchBlob(m.c), fetchBlob(m.g)]).then(function (q) {
+      if (m.loadId && !s.dead) { postMessage({ decoding: m.id, loadId: m.loadId }); }
       var a = decode(q[0], s), b = decode(q[1], s), shut = function (im) { if (im) { im.close(); } }; b.catch(function () { });
       var big = m.N > 512, job = (big ? bulk : line).then(function () { return a; }).then(function (im) {
       if (s.dead || !im) { shut(im); b.then(shut); return; }

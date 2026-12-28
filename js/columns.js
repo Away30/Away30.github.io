@@ -21,8 +21,13 @@
   function posts() {
     if (!index) {
       stop = window.AbortController ? new AbortController() : null;
-      index = window.fetch('/local-search.xml', stop ? { signal: stop.signal } : {}).then(function (r) { if (!r.ok) { throw new Error('no index'); } return r.text(); }).then(function (t) {
-        var d = new DOMParser().parseFromString(t, 'application/xml'), pick = function (e, s) { return Array.prototype.map.call(e.querySelectorAll(s), function (n) { return n.textContent.trim(); }); }, out = [];
+      var source = window.AwaySearch ? window.AwaySearch.readIndex(stop && stop.signal) :
+        window.fetch('/local-search.xml', stop ? { signal: stop.signal } : {}).then(function (r) {
+          if (!r.ok) { throw new Error('no index'); }
+          return r.text();
+        }).then(function (t) { return new DOMParser().parseFromString(t, 'application/xml'); });
+      var job = index = source.then(function (d) {
+        var pick = function (e, s) { return Array.prototype.map.call(e.querySelectorAll(s), function (n) { return n.textContent.trim(); }); }, out = [];
         each(d.querySelectorAll('entry'), function (e) {
           var url = pick(e, 'url')[0] || '', m = /^\/(\d{4})\/(\d\d)\/(\d\d)\//.exec(url); if (!m) { return; }
           out.push({ title: pick(e, 'title')[0], url: url, y: +m[1], day: m[2] + '.' + m[3], date: m[1] + '.' + m[2] + '.' + m[3], cats: pick(e, 'categories > category'), tags: pick(e, 'tags > tag') });
@@ -30,7 +35,7 @@
         if (!out.length) { throw new Error('empty index'); } stop = null;
         return out.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
       });
-      index.catch(function () { index = stop = null; });
+      job.catch(function () { if (job === index) { index = stop = null; } });
     }
     return index;
   }
@@ -57,6 +62,7 @@
       }); S.nav = S.add(nav); return nav;
     };
     S.mark = function (i) {
+      if (S.refresh) { S.refresh(); }
       S.marks.forEach(function (b, k) { b.classList.toggle('co-on', k === i); if (k === i) { b.setAttribute('aria-current', 'true'); } else { b.removeAttribute('aria-current'); } });
       var b = S.marks[i]; if (b && S.nav.scrollWidth > S.nav.clientWidth) { S.nav.scrollTo({ left: b.offsetLeft - (S.nav.clientWidth - b.offsetWidth) / 2, behavior: S.calm ? 'instant' : 'smooth' }); }
     };
@@ -80,13 +86,46 @@
     };
     S.go = function (draw) { // draw(过了几秒) 返回 true = 这一帧在动，要跟满刷新率；平时 30 帧就够
       board.insertBefore(S.box, board.firstChild); root.classList.add('co-live'); board.classList.add('co-board'); S.fit();
-      var raf = 0, last = 0, busy = true, size = function () { S.fit(); busy = true; };
-      var tick = function (t) {
-        raf = window.requestAnimationFrame(tick); var gap = t - last; if (last && (S.calm ? gap < 180 : !busy && gap < 30) || window.pageYOffset > S.H) { return; }
-        var d = last ? Math.min(.1, gap / 1000) : .016, g = S.g; last = t; S.T += d; if (!g) { draw(d); return; } g.setTransform(S.D, 0, 0, S.D, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, S.W, S.H); busy = draw(d);
-      };
-      raf = window.requestAnimationFrame(tick); window.addEventListener('resize', size); if (document.fonts) { document.fonts.ready.then(function () { if (S.box.isConnected) { size(); } }); }
-      alive.push(function () { window.cancelAnimationFrame(raf); window.removeEventListener('resize', size); root.classList.remove('co-live', 'co-tied'); });
+      var raf = 0, last = 0, busy = true, closed = false;
+      // 减少动态效果时只在内容、尺寸或交互发生变化后重画。多次请求合并到同一帧。
+      function refresh() {
+        if (!closed && !raf) { raf = window.requestAnimationFrame(tick); }
+      }
+      S.refresh = refresh;
+      function size() { S.fit(); busy = true; last = 0; refresh(); }
+      function tick(t) {
+        raf = 0;
+        if (closed) { return; }
+        var gap = t - last, g = S.g;
+        if (!S.calm) {
+          refresh();
+          if ((last && !busy && gap < 30) || window.pageYOffset > S.H) { return; }
+        }
+        var d = last ? Math.min(.1, gap / 1000) : .016;
+        last = t;
+        if (!S.calm) { S.T += d; }
+        g.setTransform(S.D, 0, 0, S.D, 0, 0);
+        g.globalAlpha = 1;
+        g.globalCompositeOperation = 'source-over';
+        g.clearRect(0, 0, S.W, S.H);
+        busy = draw(d);
+      }
+      refresh();
+      window.addEventListener('resize', size);
+      window.addEventListener('voyageready', refresh);
+      if (still.addEventListener) { still.addEventListener('change', size); }
+      if (document.fonts) { document.fonts.ready.then(function () { if (!closed && S.box.isConnected) { size(); } }); }
+      var interactions = ['pointerover', 'pointerout', 'focusin', 'focusout'];
+      interactions.forEach(function (name) { S.box.addEventListener(name, refresh); });
+      alive.push(function () {
+        closed = true;
+        window.cancelAnimationFrame(raf);
+        window.removeEventListener('resize', size);
+        window.removeEventListener('voyageready', refresh);
+        interactions.forEach(function (name) { S.box.removeEventListener(name, refresh); });
+        if (still.removeEventListener) { still.removeEventListener('change', size); }
+        root.classList.remove('co-live', 'co-tied');
+      });
     };
     if (!S.g) { S.g = new Proxy({}, { get: function () { return function () { return { addColorStop: function () {} }; }; }, set: function () { return true; } }); } // 画布用不了：只排字
     return S;
@@ -95,15 +134,15 @@
   function show(n, a) { n.style.opacity = a.toFixed(3); n.style.visibility = a < .03 ? 'hidden' : 'visible'; }
   // 列表太长时：滚轮、拖动、方向键都能转。off：现在转到第几条
   function reel(S, pad, R) { // R.n() 一共几条，R.half() 上下各露几条，R.off
-    var y = null, moved = 0, push = function (v) { var n = R.n(), h = R.half(); if (n <= 2 * h + 1) { return false; } var a = R.want === null ? R.off : R.want, b = clamp(a + v, h - 1, n - h); R.want = b; return b !== a; };
+    var y = null, moved = 0, push = function (v) { var n = R.n(), h = R.half(); if (n <= 2 * h + 1) { return false; } var a = R.want === null ? R.off : R.want, b = clamp(a + v, h - 1, n - h); R.want = b; if (b !== a) { S.refresh(); } return b !== a; };
     pad.addEventListener('wheel', function (e) { if (push(clamp(e.deltaY / 60, -1.2, 1.2))) { e.preventDefault(); } }, { passive: false });
     pad.addEventListener('pointerdown', function (e) { if (e.pointerType !== 'mouse' || !e.button) { y = e.clientY; moved = 0; } });
     pad.addEventListener('pointermove', function (e) { if (y === null) { return; } var v = y - e.clientY; moved += Math.abs(v); push(v / R.gap()); y = e.clientY; });
     ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (t) { pad.addEventListener(t, function () { y = null; }); });
     pad.addEventListener('click', function (e) { if (moved > 8) { e.preventDefault(); e.stopPropagation(); } moved = 0; }, true); pad.addEventListener('dragstart', function (e) { e.preventDefault(); });
     R.mid = function () { var n = R.n(), h = R.half(); R.want = null; R.off = n > 2 * h + 1 ? h - 1 : (n - 1) / 2; }; R.long = function () { return R.n() > 2 * R.half() + 1; };
-    R.step = function (d) { if (R.want === null) { return false; } R.off = mix(R.off, R.want, 1 - Math.exp(-d * (S.calm ? 60 : 9))); return Math.abs(R.off - R.want) > .002; };
-    R.see = function (i) { if (R.long()) { R.want = clamp(i, R.half() - 1, R.n() - R.half()); } };
+    R.step = function (d) { if (R.want === null) { return false; } R.off = S.calm ? R.want : mix(R.off, R.want, 1 - Math.exp(-d * 9)); return Math.abs(R.off - R.want) > .002; };
+    R.see = function (i) { if (R.long()) { R.want = clamp(i, R.half() - 1, R.n() - R.half()); S.refresh(); } };
     return R;
   }
 
@@ -211,6 +250,14 @@
       if (on) { list.textContent = ''; mine.forEach(function (p) { var a = el('a', ''); a.href = p.url; a.appendChild(el('span', '', p.title)); a.appendChild(el('time', '', p.date)); list.appendChild(a); }); list.scrollTop = 0; list.classList.toggle('co-more', mine.length > 3); }
       Object.keys(stars).forEach(function (t) { stars[t].classList.toggle('co-on', t === on); if (t === on) { stars[t].setAttribute('aria-current', 'true'); } else { stars[t].removeAttribute('aria-current'); } }); S.mark(on ? main.indexOf(G) + 1 : 0);
     }
+    // 先给星图、文章和导航各留一段高度。小屏能向下滚动，不把文章压到星座上。
+    var top;
+    S.before = function () {
+      var D = V ? V.disc('jupiter') : [0, S.vh * .3, S.vh * .2];
+      top = S.tall ? Math.max(S.vh * .47, Math.min(D[1] + D[2], S.vh * .64)) : Math.max(226 * S.k, 162);
+      var room = S.tall ? 450 * Math.max(S.k, 1) : 370;
+      S.box.style.minHeight = Math.ceil(Math.max(S.vh, top + room)) + 'px';
+    };
     S.layout = function () {
       if (build !== S.tall) { // 横竖屏的星图各算一次
         build = S.tall; M = chart(old, S.tall); main = M.groups; names.forEach(function (n) { n.remove(); }); if (S.nav) { S.nav.remove(); }
@@ -218,19 +265,20 @@
         S.foot([['全部', '/tags/', function () { pick(null); }]].concat(main.map(function (G) { return [G.main.n, stars[G.main.n].getAttribute('href'), function () { pick(G.main.n); }]; })), '星座');
         Object.keys(stars).forEach(function (t) { var o = M.tag[t], s = stars[t].firstChild; stars[t].classList.toggle('co-left', !!o.left); s.style.fontSize = 'calc(' + Math.min(26, 16 + o.c * 2.4).toFixed(1) + 'px * var(--f))'; });
       }
-      var D = V ? V.disc('jupiter') : [0, S.vh * .3, S.vh * .2], top = S.tall ? Math.max(S.vh * .47, Math.min(D[1] + D[2], S.vh * .64)) : Math.max(226 * S.k, 162), low = S.H - (S.tall ? 96 : 112) * S.k, R = S.tall ? S.W - 2 * 14 : S.W * .445 - S.x0; C = [S.tall ? S.W / 2 : S.x0 + R / 2, (top + low) / 2];
+      var low = S.H - (S.tall ? Math.max(96 * S.k, 96) : Math.max(112 * S.k, 84)), R = S.tall ? S.W - 2 * 14 : Math.max(260, S.W * .445 - S.x0); C = [S.tall ? S.W / 2 : S.x0 + R / 2, (top + low) / 2];
       var back = function (G) { G.list.forEach(function (o) { if (o.x9 === undefined) { o.x9 = o.x; o.y9 = o.y; } o.x = o.x9; o.y = o.y9; }); if (G.b9 === undefined) { G.b9 = [G.x0, G.x1, G.y0, G.y1]; } G.x0 = G.b9[0]; G.x1 = G.b9[1]; G.y0 = G.b9[2]; G.y1 = G.b9[3]; }; main.forEach(back); // 摆之前先回到各自的原点
       F = Math.max(S.k, .84); far = false; OV = pack(main, R / F, (low - top) / F) * F; if (OV < .74 * F && main.length > 1) { main.forEach(back); OV = Math.min(pack(main, R / F, (low - top) / F, 84), .5) * F; far = true; } // F：字有多大，星图就跟着放多大
-      var tail = (S.tall ? 122 : 130) * S.k; Z = S.tall ? { w: S.W - 20, h: low - tail - top + S.vh * .02, y: (top - S.vh * .02 + low - tail) / 2 } : { w: R * .92, h: low - tail - top + 34 * S.k, y: (top + low - tail) / 2 - 6 * S.k };
+      var tail = (S.tall ? 146 : 170) * F; Z = S.tall ? { w: S.W - 20, h: low - tail - top + S.vh * .02, y: (top - S.vh * .02 + low - tail) / 2 } : { w: R * .92, h: low - tail - top, y: (top + low - tail) / 2 + 12 };
       cam = aim(on); fly = null; words();
     };
     S.go(function (d) {
       var g = S.g, v = 0, T = S.T;
+      if (S.calm && fly) { cam = fly.b; fly = null; }
       if (fly) {
         fly.t += d / (S.calm || fly.stay ? .01 : 1.25); var q = Math.min(1, fly.t), e = ease(q), A = fly.a, B = fly.b, s = Math.pow(A.s, 1 - e) * Math.pow(B.s, e), u = Math.abs(A.s - B.s) < .05 ? e : (1 / A.s - 1 / s) / (1 / A.s - 1 / B.s); if (fly.far) { s *= 1 - .6 * Math.sin(Math.PI * e); }
         v = Math.log(s / cam.s) / d * .32; cam = { x: mix(A.x, B.x, u), y: mix(A.y, B.y, u), s: s }; if (q >= 1) { cam = B; fly = null; }
       }
-      var sel = on && M.tag[on]; dim = mix(dim, sel ? 1 : 0, 1 - Math.exp(-d * (S.calm ? 60 : 4.5))); var CX = C[0], CY = mix(C[1], Z.y, dim); vel = mix(vel, v, .35); S.warp(clamp(vel, -1, 1), CX, CY, d);
+      var sel = on && M.tag[on]; dim = S.calm ? (sel ? 1 : 0) : mix(dim, sel ? 1 : 0, 1 - Math.exp(-d * 4.5)); var CX = C[0], CY = mix(C[1], Z.y, dim); vel = mix(vel, v, .35); S.warp(clamp(vel, -1, 1), CX, CY, d);
       var many = far, deep = many ? Math.max(dim, sm(.5, .72, cam.s / F)) : 1, since = T - lit, lv = {}, X = function (o) { return CX + (o.x - cam.x) * cam.s; }, Y = function (o) { return CY + (o.y - cam.y) * cam.s; };
       if (sel) { (function go(o, k, from) { lv[o.n] = k; o.kids.concat(o.par || []).forEach(function (p) { if (p !== from) { go(p, k + 1, o); } }); }(sel, 0, null)); }
       main.forEach(function (G, i) {
@@ -297,9 +345,10 @@
       var k = years.length - 1 - i, a = (22 - 41 * k) * RAD, q = 560 * Math.pow(.835, k), w = S.tall ? S.W / 1330 : Math.min(S.W / 1440, S.vh / 900), h = S.tall ? S.vh / 1290 : w; return { x: S.W * (S.tall ? .45 : .464) + q * Math.cos(a) * w, y: S.vh * (S.tall ? .56 : .513) + q * Math.sin(a) * .74 * h, r: q * .225 * Math.pow(.985, k) * w * (S.tall ? 1.35 : 1), c: Math.cos(a), s: Math.sin(a) };
     }
     S.go(function (d) {
-      var g = S.g, T = S.T, k = S.k; roll += d / (S.calm ? .01 : 1.7);
+      var g = S.g, T = S.T, k = S.k; roll = S.calm ? 1 : roll + d / 1.7;
       if (on >= 0) { var y = String(Math.round(mix(was, years[on].y, sm(.1, .8, roll)))); if (S.h.textContent !== y) { S.h.textContent = y; } }
-      inn = on >= 0 && roll > .3 ? inn + d * (S.calm ? 9 : 1) : 0; z = clamp(z + (on < 0 && roll > .3 ? 1 : -1) * d * (S.calm ? 60 : on < 0 ? 1.6 : 3.4), 0, 1);
+      if (S.calm) { inn = on >= 0 ? 2 : 0; z = on < 0 ? 1 : 0; }
+      else { inn = on >= 0 && roll > .3 ? inn + d : 0; z = clamp(z + (on < 0 && roll > .3 ? 1 : -1) * d * (on < 0 ? 1.6 : 3.4), 0, 1); }
       if (whole && z > 0) { // 总览
         g.strokeStyle = '#cfdfe8'; g.lineWidth = 1; g.globalAlpha = .26 * z; g.beginPath(); for (var j = 0, N = years.length - 1; j <= N * 10; j += 1) { var c = spin(N - j / 10); g[j ? 'lineTo' : 'moveTo'](c.x, c.y); } g.stroke(); g.globalAlpha = 1;
       }
@@ -353,7 +402,8 @@
     S.go(function (d) {
       var g = S.g, T = S.T, busy = false, taken = [], bs = (S.tall ? .8 : 1) * clamp(S.k, .8, 1.2);
       cats.forEach(function (o, j) {
-        var mine = on === o, k = 1 - Math.exp(-d * (S.calm ? 60 : 3.2)), l0 = ease(o.lap); o.f = mix(o.f, mine ? 1 : 0, k); o.dim = mix(o.dim, on && !mine ? 1 : 0, k); o.lap = Math.min(1, o.lap + d / (S.calm ? .02 : 2)); var turn = (ease(o.lap) - 1) * TAU, sp = (ease(o.lap) - l0) / Math.max(d, .001); busy = busy || o.lap < 1 || Math.abs(o.f - (mine ? 1 : 0)) > .004; busy = o.R.step(d) || busy;
+        if (S.calm) { o.lap = 1; o.na = on ? 0 : 1; }
+        var mine = on === o, k = S.calm ? 1 : 1 - Math.exp(-d * 3.2), l0 = ease(o.lap); o.f = mix(o.f, mine ? 1 : 0, k); o.dim = mix(o.dim, on && !mine ? 1 : 0, k); o.lap = Math.min(1, o.lap + d / (S.calm ? .02 : 2)); var turn = (ease(o.lap) - 1) * TAU, sp = (ease(o.lap) - l0) / Math.max(d, .001); busy = busy || o.lap < 1 || Math.abs(o.f - (mine ? 1 : 0)) > .004; busy = o.R.step(d) || busy;
         var a = S.tall ? D[2] * mix(1.62 - .32 * j / Math.max(1, cats.length - 1), 1.46, o.f) : q * mix(o.a, 640, o.f), inc = S.tall ? mix(.40, .52, o.f) : mix(o.inc, .6, o.f), al = 1 - .88 * o.dim, run = [];
         var flush = function () { if (run.length > 1) { g.beginPath(); run.forEach(function (p, i) { g[i ? 'lineTo' : 'moveTo'](p.x, p.y); }); g.stroke(); } run = []; }; g.lineWidth = 1; g.strokeStyle = '#f6ddd0'; // 轨道绕到火星背后的一段不画
         for (var i = 0; i <= 180; i += 1) { var p = pt(a, inc, i * Math.PI / 90), h = hid(p); g.globalAlpha = al * (p.z < 0 ? .26 : .46) * (1 + .5 * o.f); run.push(p); if (h) { run.pop(); flush(); } else if (i % 15 === 0) { flush(); run = [p]; } } flush();
@@ -376,6 +426,16 @@
 
   // ---------------------------------------------------------------- talking：一次一句，换句时字散成一个小星系，再聚成下一句
   function talking(board, alive, says) {
+    // 暂无动态时仍保留星球和下面的评论，不启动文字粒子画布或日期导航。
+    if (!says.length) {
+      var empty = el('section', 'co co-talking ap-ui');
+      empty.setAttribute('aria-label', 'Talking');
+      board.insertBefore(empty, board.firstChild);
+      board.classList.add('co-board');
+      root.classList.add('co-live');
+      alive.push(function () { root.classList.remove('co-live'); });
+      return true;
+    }
     var S = Stage('talking', board, alive), on = says.length - 1, text = S.add(el('p', 'co-say')), set = [], pts = null, t = 9, C = [0, 0], px = 2, FONT = 'AwaySong, "Songti SC", "Noto Serif SC", "Source Han Serif SC", serif'; text.setAttribute('aria-live', 'polite');
     S.foot(says.map(function (s, i) { return [s.date.replace(/-/g, '.'), null, function () { go(i); }]; }), '日期');
     function wrap(s) { // 按版面宽度断行，尽量断在标点后面
@@ -412,14 +472,15 @@
    * 字一直都在，电波只负责点亮；每 9 秒有一道强的，扫过时字会闪成乱码再变回来。点空间站可以马上发一道。
    */
   function about(board, alive) {
-    var S = Stage('about', board, alive), V = window.AwayVoyage, D = [0, 0, 1], q = 1, P = null, art = null, X = 0, Y = 0, Z = 1, AX = 0, AY = 0, big = -9, chars = [], ask = document.getElementById('subtitle'), src = [], sea = new Image(), BITS = '01/\\|+=<>:·-'; root.classList.add('co-tied'); sea.src = '/img/voyage/neptune.webp';
+    var S = Stage('about', board, alive), V = window.AwayVoyage, D = [0, 0, 1], q = 1, P = null, art = null, X = 0, Y = 0, Z = 1, AX = 0, AY = 0, big = -9, chars = [], ask = document.getElementById('subtitle'), src = [], sea = new Image(), BITS = '01/\\|+=<>:·-'; root.classList.add('co-tied'); sea.onload = function () { if (S.refresh) { S.refresh(); } }; sea.src = '/img/voyage/neptune.webp';
     each(board.querySelectorAll('.page-content p'), function (p) { p.innerHTML.split(/<br\s*\/?>/i).forEach(function (h) { var t = el('i'); t.innerHTML = h; if (t.textContent.trim()) { src.push(t.textContent.trim()); } }); }); if (!src.length) { return false; }
     var spell = function (tag, cls, s) { var n = el(tag, cls), v = n.appendChild(el('span', '')); v.setAttribute('aria-hidden', 'true'); n.appendChild(el('span', 'co-ear', s)); (s.match(/[A-Za-z0-9]+|[^]/gu) || []).forEach(function (w) { var b = v.appendChild(el('b', '')); Array.from(w).forEach(function (c) { chars.push({ e: b.appendChild(el('i', '', c)), s: c, now: c, h: tag === 'h1', i: chars.length }); }); }); return n; };
     var words = S.add(el('div', 'co-who')); words.appendChild(spell('h1', '', ask && ask.title || '我是谁？')); src.forEach(function (s) { words.appendChild(spell('p', '', s)); });
     var send = S.add(el('button', 'co-send')); send.type = 'button'; send.setAttribute('aria-label', '再发一道电波'); send.addEventListener('click', function () { if (!S.calm) { big = S.T; } });
-    window.fetch('/img/about/portrait.json').then(function (r) { return r.json(); }).then(function (j) { P = j; if (S.box.isConnected) { S.layout(); } }).catch(function () { /* 头像没取到，字照样在 */ });
+    window.fetch('/img/about/portrait.json').then(function (r) { return r.json(); }).then(function (j) { P = j; if (S.box.isConnected) { S.layout(); S.refresh(); } }).catch(function () { /* 头像没取到，字照样在 */ });
     S.before = function () { S.box.style.minHeight = S.tall ? Math.max(S.vh, S.vh * .30 + S.W * .455 + (238 + 74 + src.length * 40 + 60) * S.k) + 'px' : Math.round(Math.max(S.vh, 58 + (620 + src.length * 60) * S.k)) + 'px'; };
     S.layout = function () {
+      if (S.calm) { big = -9; }
       D = V ? V.disc('neptune') : [S.W * .735, S.vh * .47, S.vh * .36]; q = D[2] / 327; AX = D[0] - 3.4 * q; AY = D[1] - 172 * q; send.style.left = D[0] - 73 * q + 'px'; send.style.top = D[1] - 193 * q + 'px'; send.style.width = 220 * q + 'px'; send.style.height = 210 * q + 'px';
       if (S.tall) { Z = .52 * S.k; X = S.x0 - 30 * S.k; Y = D[1] + D[2] - 28 * S.k; words.style.top = (Y + 454 * Z + 6 * S.k).toFixed(0) + 'px'; } else { Z = .96 * S.k; X = S.x0 - 46 * S.k; Y = Math.max(58, 58 * S.k + (S.vh - 900 * S.k) * .5); words.style.top = (Y + 452 * S.k).toFixed(0) + 'px'; }
       chars.forEach(function (c) { c.e.style.width = ''; if (c.now !== c.s) { c.e.textContent = c.now = c.s; } }); var at = chars.map(function (c) { var r = c.e.getBoundingClientRect(), o = S.box.getBoundingClientRect(); return [r.left - o.left + r.width / 2, r.top - o.top + r.height / 2, r.width]; }); chars.forEach(function (c, i) { c.r = Math.hypot(at[i][0] - AX, at[i][1] - AY); c.e.style.width = at[i][2].toFixed(2) + 'px'; });
@@ -462,7 +523,21 @@
   // ---------------------------------------------------------------- 入口
   function owns(path) { path = nameOf(path).replace(/index\.html$/, ''); var m = /^\/(tags|archives|categories|talking|about)\/(?:(.*?)\/)?$/.exec(path.replace(/([^/])$/, '$1/')); return m && (!m[2] || m[1] === 'tags' || m[1] === 'categories' || m[1] === 'archives') ? { kind: m[1], at: m[2] ? m[2].split('/')[0] : '' } : null; }
   var style = new Promise(function (ok, no) { var l = el('link'); l.rel = 'stylesheet'; l.href = '/css/columns.css'; l.onload = ok; l.onerror = no; document.head.appendChild(l); }), ready = false, said = null; style.then(function () { ready = true; }, function () {});
-  function talk() { said = said || window.fetch('/data/talking.json').then(function (r) { return r.json(); }).then(function (j) { if (!j.length) { throw new Error('empty'); } return j.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; }); }); said.catch(function () { said = null; }); return said; }
+  function talk() {
+    if (!said) {
+      said = window.fetch('/data/talking.json', { cache: 'no-cache' }).then(function (r) {
+        if (!r.ok) { throw new Error('talking ' + r.status); }
+        return r.json();
+      }).then(function (j) {
+        if (!Array.isArray(j)) { throw new Error('talking data'); }
+        return j.filter(function (item) {
+          return item && typeof item.text === 'string' && item.text.trim() && typeof item.date === 'string';
+        }).sort(function (a, b) { return a.date.localeCompare(b.date); });
+      });
+      said.catch(function () { said = null; });
+    }
+    return said;
+  }
   function hush(path) { var to = owns(path); if (stop && !(to && /^(tags|archives|categories)$/.test(to.kind))) { stop.abort(); stop = index = null; } } // 刚点了要去别的页面（js/voyage.js 调用）
   var kept = {}; // 数据取过一次后，换页时不用再等一拍
   function run(alive) { // 是这五个栏目就接手，返回 true

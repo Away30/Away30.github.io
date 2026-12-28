@@ -11,6 +11,18 @@
     function stops(list) { var o = [], i; for (i = 0; i < 6; i += 1) { var s = list[Math.min(i, list.length - 1)], c = s[1]; o.push(parseInt(c.slice(1, 3), 16) / 255, parseInt(c.slice(3, 5), 16) / 255, parseInt(c.slice(5, 7), 16) / 255, s[0]); } return o; }
     function seed(kind, def) { return seeds[kind] || (seeds[kind] = program('#version 300 es\nprecision highp float;precision highp samplerCube;\n#define ' + kind + '\n' + def)); }
     function rawCube(n, f) { var t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_CUBE_MAP, t); gl.texStorage2D(gl.TEXTURE_CUBE_MAP, 1, f, n, n); gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.NEAREST); return t; }
+    // 空闲回调只说明主线程有空。限制送进显卡的工作量，避免首次贴图时拖住整页合成。
+    function drainTiles() {
+      var fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (!fence) { return rest(); }
+      gl.flush();
+      function poll() {
+        if (!dead && gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) {
+          return new Promise(function (resolve) { window.setTimeout(resolve, 8); }).then(poll);
+        }
+      }
+      return rest().then(poll).finally(function () { gl.deleteSync(fence); });
+    }
     function tiles(q, N, step, outs, set, current) { // 六个面切成小条，一条一条画，中间让开主线程
       var k = 0, per = Math.ceil(N / step), f = gl.createFramebuffer(), at = [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2, gl.COLOR_ATTACHMENT3].slice(0, outs.length);
       function next() {
@@ -18,7 +30,8 @@
         if (k >= 6 * per) { return null; }
         var face = Math.floor(k / per), y = k % per * step; k += 1;
         gl.bindFramebuffer(gl.FRAMEBUFFER, f); outs.forEach(function (t, i) { if (t) { gl.framebufferTexture2D(gl.FRAMEBUFFER, at[i], gl.TEXTURE_CUBE_MAP_POSITIVE_X + face, t, 0); } }); gl.drawBuffers(at.map(function (v, i) { return outs[i] ? v : gl.NONE; }));
-        gl.viewport(0, 0, N, N); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, y, N, step); gl.useProgram(q.p); set(q.u); gl.uniform2i(q.u.f, face, N); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return rest().then(next);
+        gl.viewport(0, 0, N, N); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, y, N, step); gl.useProgram(q.p); set(q.u); gl.uniform2i(q.u.f, face, N); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        return (k % 2 && k < 6 * per ? rest() : drainTiles()).then(next);
       }
       return Promise.resolve().then(next).finally(function () { gl.deleteFramebuffer(f); });
     }

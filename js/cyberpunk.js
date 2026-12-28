@@ -62,13 +62,70 @@
 
     addVoyage();
     markPage();
+    // 直接打开页面时原主题已启动 Typed。只替换它正在写入的节点，保留原题和样式。
+    var less = window.matchMedia('(prefers-reduced-motion: reduce)');
+    function showTitle() {
+      var old = document.getElementById('subtitle');
+      if (!old || !old.title || /^GRE单词/.test(old.title) || (window.Typed && !less.matches)) return;
+      var text = old.cloneNode(false), cursor = old.nextElementSibling;
+      text.textContent = old.title;
+      old.replaceWith(text);
+      if (cursor && cursor.classList.contains('typed-cursor')) cursor.remove();
+    }
+    showTitle();
+    if (less.addEventListener) less.addEventListener('change', showTitle);
+
+    // 外部图标库不可用时，搜索和主题开关仍须能辨认。
+    var menu = document.getElementById('navbarSupportedContent');
+    var toggle = document.getElementById('navbar-toggler-btn');
+    if (menu && toggle) {
+      var search = menu.querySelector('#search-btn a');
+      if (search) search.setAttribute('aria-keyshortcuts', 'Control+/ Meta+/');
+      document.addEventListener('keydown', function (event) {
+        if (event.defaultPrevented || event.isComposing || event.repeat) return;
+        if (search && (event.ctrlKey || event.metaKey) && event.key === '/' && !event.altKey && !event.shiftKey) {
+          if (event.target.isContentEditable || event.target.closest('input, textarea, select, [role="textbox"]') ||
+              document.querySelector('.modal.show, .fancybox-container, #subtitle[title^="GRE单词"]') ||
+              !document.getElementById('modalSearch') || !window.jQuery || !window.jQuery.fn.modal) return;
+          event.preventDefault();
+          if (menu.classList.contains('show')) toggle.click();
+          search.click();
+          return;
+        }
+        if (event.key !== 'Escape' || !menu.classList.contains('show') || document.querySelector('.modal.show')) return;
+        event.preventDefault();
+        toggle.click();
+        toggle.focus({ preventScroll: true });
+      });
+      function fallbackIcons() {
+        ['search-btn', 'color-toggle-btn'].forEach(function (id) {
+          var icon = menu.querySelector('#' + id + ' i');
+          if (!icon) return;
+          var style = getComputedStyle(icon, '::before');
+          if (style.content !== 'none' && style.content !== 'normal' &&
+              (!document.fonts || document.fonts.check('16px ' + style.fontFamily))) return;
+          icon.setAttribute('data-nav-fallback', '');
+          icon.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">' +
+            (id === 'search-btn' ? '<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>' :
+              '<circle cx="12" cy="12" r="9"/><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18Z"/>') + '</svg>';
+        });
+      }
+      if (document.fonts) document.fonts.ready.then(fallbackIcons);
+      else fallbackIcons();
+    }
 
     var progress = document.createElement('div');
     progress.className = 'cyber-scroll-progress';
     progress.setAttribute('aria-hidden', 'true');
     body.appendChild(progress);
 
+    var awayFromTop;
     function updateProgress() {
+      var showTop = window.scrollY >= Math.min(440, window.innerHeight * .7);
+      if (showTop !== awayFromTop) {
+        awayFromTop = showTop;
+        body.classList.toggle('cyber-at-top', !showTop);
+      }
       var maxScroll = document.documentElement.scrollHeight - window.innerHeight;
       var ratio = maxScroll > 0 ? window.scrollY / maxScroll : 0;
       progress.style.transform = 'scaleX(' + Math.max(0, Math.min(1, ratio)) + ')';

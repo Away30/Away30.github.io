@@ -33,6 +33,11 @@ html.co-tied #voyage { position: absolute; -webkit-mask-image: linear-gradient(#
 .co-in .co-list { opacity: 1; visibility: visible; transition: opacity .6s .5s; } .co-list.co-more { -webkit-mask-image: linear-gradient(#000 74%, transparent); mask-image: linear-gradient(#000 74%, transparent); padding-bottom: 22px; }
 .co-list a { display: flex; gap: 20px; justify-content: space-between; color: #e9eff1; font-size: calc(18px * var(--f)); line-height: calc(38px * var(--f)); } .co-list a:hover { color: #ffc391; } .co-list span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .co-list time { flex: none; font-size: .84em; }
 
+@media (prefers-reduced-motion: reduce) {
+  .co-tags .co-list, .co-tags .co-foot > *::before { transition: none; }
+}
+.co-tags:not(.co-tall) .co-list { bottom: max(80px, calc(108px * var(--k))); }
+
 /* 归档、分类 */
 .co-item { position: absolute; top: 0; left: 0; display: flex; align-items: center; gap: calc(18px * var(--k)); height: 44px; color: #f4f6f7 !important; font-size: calc(20px * var(--f)) !important; white-space: nowrap; } .co-item span { overflow: hidden; text-overflow: ellipsis; transition: color .25s; } .co-item time { flex: none; font-size: .8em; } .co-item:hover span { color: #ffc391; }
 .co-archive .co-rows { position: absolute; inset: 0 40% 0 0; touch-action: pan-y; } .co-archive .co-item { transform-origin: 100% 50%; visibility: hidden; } .co-archive.co-tall .co-rows { inset: 0; } .co-archive.co-tall .co-item { transform-origin: 0 50%; }
