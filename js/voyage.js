@@ -994,33 +994,43 @@
     if (tier < 2) { g.globalAlpha = al * k; if (b.near.width === b.far.width) { g.drawImage(b.near, whole(at(1) - m), whole(sy - h), b.near.width / b.D, b.near.height / b.D); } else { g.drawImage(b.near, at(1) - m, sy - h, W + 2 * m, H + 2 * h); } } g.globalAlpha = 1;
   }
   function dive() { return ease(0, 1, land); } // 降落的进度，两头慢中间快
-  function idle() {
+  function idle(edge, skyReady) {
     var star = SKY[here];
     // 不透明的低空图已经铺满画布，省去被完全挡住的星空、巨环和球面。
     if (!gpu && !star.song && !star.era && STARS[here] && land === 1 && got(lowName(star.id)) && lowReady(star.id) === 1) {
       ground(star.id, 1); return;
     }
-    clear(star, 1);
+    if (!skyReady) { clear(star, 1); }
     if (glide && star.song) {
-      // 星环有可能高过地平线。按整层淡出，避免环或还在加载的远景压在下半版上。
-      var opacity = 1 - smooth(.28, .98, ebb());
-      if (opacity <= .003) { return; }
-      if (glide.frame) { showPaperFrame(opacity); return; }
-      var lastPlate = LIT[star.id];
-      if (land === 1 && (!fit(star.id) || brew(star.id) || gpu.stars[star.id] && gpu.stars[star.id].fail ||
-          performance.now() < scrollUntil && (!lastPlate || !lastPlate.at))) {
-        ground(star.id, opacity); return;
-      }
-      var p = place(star.id), startDraw = performance.now();
-      solid(star.id, p.x, p.y, p.s, opacity, 0, dive());
-      // 连续三帧仅绘制近景就超出 60ms，这一期改为轻推镜头。滚动、切换和解码不参与判断。
-      if (glide && !glide.frame && lowFrame && startDraw > scrollUntil && !window.AwayVoyage.pinned) {
-        glide.slow = performance.now() - startDraw > 60 ? (glide.slow || 0) + 1 : 0;
-      }
+      // 高屏的地平线也留在头版里，表格的位置由前面的文章决定。
+      var end = edge + window.pageYOffset;
+      var shift = W > 1180 ? Math.max(0, .405 * Math.max(H, W / 2) - Math.max(300, end * .56)) : 0;
+      g.save();
+      if (shift > 0 && edge < H) { g.translate(0, -Math.min(H - edge, shift) * dive()); }
+      paperStar(star);
+      g.restore();
       return;
     }
     if (star.song && !glide) { var al = calm * calm; rail(star, al, false); if (behind()) { pilot(); } starScene(star, 0); rail(star, al, true); return; }
     starScene(star, dive()); fleet(star, calm * (1 - land));
+  }
+
+  function paperStar(star) {
+    // 星环有可能高过地平线。按整层淡出，避免环或还在加载的远景压在下半版上。
+    var opacity = 1 - smooth(.28, .98, ebb());
+    if (opacity <= .003) { return; }
+    if (glide.frame) { showPaperFrame(opacity); return; }
+    var lastPlate = LIT[star.id];
+    if (land === 1 && (!fit(star.id) || brew(star.id) || gpu.stars[star.id] && gpu.stars[star.id].fail ||
+        performance.now() < scrollUntil && (!lastPlate || !lastPlate.at))) {
+      ground(star.id, opacity); return;
+    }
+    var p = place(star.id), startDraw = performance.now();
+    solid(star.id, p.x, p.y, p.s, opacity, 0, dive());
+    // 连续三帧仅绘制近景就超出 60ms，这一期改为轻推镜头。滚动、切换和解码不参与判断。
+    if (glide && !glide.frame && lowFrame && startDraw > scrollUntil && !window.AwayVoyage.pinned) {
+      glide.slow = performance.now() - startDraw > 60 ? (glide.slow || 0) + 1 : 0;
+    }
   }
 
   // ---------------------------------------------------------------- 电台：飞船绕星球一圈 = 这首歌放完
@@ -1192,7 +1202,8 @@
   var edition = null, glide = null, sink = 0, rise = 0;
   function hover() { return glide && !ride && SKY[here].id === glide.id && (land > 0 || !brew(glide.id)); }
   function ebb() {
-    return smooth(0, 1, window.pageYOffset / Math.max(1, Math.min(600, H * .62, root.scrollHeight - H - 1)));
+    // 星球只在头版内显示。极高的窗口可能只有几像素可滚动，不把这几像素映射为整趟退场。
+    return smooth(0, 1, window.pageYOffset / Math.max(1, Math.min(600, H * .62)));
   }
   function freezePaper() {
     return !!glide && !trip && land === 1 && (performance.now() < scrollUntil || glide.slow >= 3);
@@ -1226,10 +1237,11 @@
   function skim(ids, id, jump) { // js/daily.js 调用；没有画布就返回 false，网页照旧放静态图
     edition = { ids: ids, id: id };
     if (!g || reduceMQ.matches || net.saveData || tier > 2) { pauseSkim(); return false; }
-    if (glide && glide.id === id) { return true; }
+    var hero = document.querySelector('.np-hero');
+    if (glide && glide.id === id) { glide.hero = hero; return true; }
     // 近景图与星球配方并行准备，不等显卡纹理就绪才开始升起。
     load('/img/radio/' + id + '-near.webp').then(function () { dirty = true; });
-    var page = glide = { id: id };
+    var page = glide = { id: id, hero: hero };
     rise = 0; sink = 0; dirty = true;
     if (!trip && !want && SKY[here].id === id) { return true; }
     function fallback() { if (glide === page) { surface(); } }
@@ -1257,12 +1269,30 @@
     lowFrame = null;
     var cw = Math.round(W * D), ch = Math.round(H * D); if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; } // 改大小会清空画布，所以等到要画的这一刻才改，不会露出一帧黑的
     g.setTransform(D, 0, 0, D, 0, 0);
-    var lower = glide && ebb() >= .98;
+    var edge = glide && glide.hero ? glide.hero.getBoundingClientRect().bottom : H + 160;
+    var lower = glide && (edge <= 0 || ebb() >= .98);
+    // 星空画一次。即使整版都能放进窗口，星球和飞船也只画到文章结束。
+    var clipped = glide && !lower && edge < H;
+    if (clipped) {
+      clear(SKY[here], 1);
+      g.save(); g.beginPath(); g.rect(0, 0, W, edge); g.clip();
+    }
     if (lower) { clear(SKY[here], 1); }
-    else if (trip) { fly(trip); } else if (ride) { cruise(); } else { idle(); }
+    else if (trip) { fly(trip); } else if (ride) { cruise(); } else { idle(edge, clipped); }
     g.drawImage(veil, 0, 0, W, H); if (land > .01 && !ride) { if (glide) { scrim(dive()); } else { murk(dive()); } }
     if (!lower && !behind()) { pilot(); } // 飞船画在暗角上面，停在角落里也看得清
+    if (clipped) { g.restore(); }
+    if (glide && !lower && edge < H + 112) { endPaper(edge); }
     if (cover > .004) { g.globalAlpha = cover; g.fillStyle = BASE; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
+  }
+  // 按实际分栏位置结束头版画面，兼顾换期飞行、星环和低空备用图。
+  function endPaper(edge) {
+    g.save();
+    var f = g.createLinearGradient(0, edge - 112, 0, edge + 48);
+    f.addColorStop(0, 'rgba(2,5,9,0)'); f.addColorStop(.68, BASE);
+    f.addColorStop(.72, BASE); f.addColorStop(1, 'rgba(2,5,9,0)');
+    g.fillStyle = f; g.fillRect(0, edge - 112, W, 160);
+    g.restore();
   }
   function coverNow() { // 往下读的时候把背景压暗，文字优先；航程页的背景就是内容，不压
     if (homeLens) { return Math.max(dip, homeLens.shade); }
