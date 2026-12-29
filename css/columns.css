@@ -1,5 +1,6 @@
 /* 标签、归档、分类、talking、关于五页的排版（js/columns.js）。--k：跟着屏幕大小的比例，1440×900 时是 1；--f：字的比例，小屏幕上不会缩得看不清 */
 @font-face { font-family: AwayJost; src: url(/css/font/jost-300.woff2) format("woff2"); font-weight: 300 400; font-display: swap; unicode-range: U+20-7E, U+A0-FF, U+2013-2014; } /* Jost，SIL OFL 1.1，许可见 css/font/ */
+@font-face { font-family: AwayAbout; src: url(/css/font/about-300.woff2) format("woff2"); font-weight: 300; font-display: swap; } /* Noto Sans SC Light，仅含自我介绍用字 */
 @font-face { font-family: AwaySong; src: url(/css/font/song-700.woff2) format("woff2"); font-weight: 700; font-display: swap; } /* 思源宋体，只含 data/talking.json 用到的字，由 scripts/columns/font.py 生成 */
 
 /* 画布随正文滚动时，底部的渐隐不能露出固定的静态星球。覆盖带 #subtitle 的兜底选择器。 */
@@ -8,7 +9,21 @@ html.co-live header { height: 0 !important; } html.co-live #banner { display: no
 html.co-live main { padding: 0; overflow-x: clip; background: none !important; } html.co-live main > .container { max-width: none; padding: 0; }
 html.co-live #scroll-top-button { display: none !important; }
 html.co-live footer { position: relative; margin-top: 0 !important; background: none !important; }
-html.co-tied #voyage { position: absolute; -webkit-mask-image: linear-gradient(#000 72%, transparent); mask-image: linear-gradient(#000 72%, transparent); } /* 轨道和星球要对得上，所以星球跟着页面一起滚；底边化进底色里 */
+/* 星空与轨道一起滚。只在底部叠一层和页面同色的渐变，避免每帧给整张背景做透明蒙版。 */
+html.co-tied #voyage { position: absolute; }
+html.co-tied.voyage-on body::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  left: 0;
+  right: 0;
+  top: 72vh;
+  top: 72lvh;
+  height: 28vh;
+  height: 28lvh;
+  background: linear-gradient(rgba(5, 9, 13, 0), #05090d);
+}
 #board.co-board { width: 100%; max-width: none; margin: 0 !important; padding: 0 !important; border: 0; border-radius: 0; background: none !important; box-shadow: none; transition: none; }
 #board.co-board::before, #board.co-board::after { display: none; }
 #board.co-board > :not(.co) { display: none; }
@@ -48,11 +63,9 @@ html.co-tied #voyage { position: absolute; -webkit-mask-image: linear-gradient(#
 /* talking */
 .co .co-say { position: absolute; left: var(--x); margin: 0; color: #fff; font-family: AwaySong, "Songti SC", "Noto Serif SC", "Source Han Serif SC", serif; font-weight: 700; white-space: nowrap; } .co-say span { display: block; }
 .co-talking { touch-action: pan-y; }
-#board.co-board:has(.co-talking) > :not(.co) { position: relative; display: block; max-width: 860px; margin: 0 auto; padding: 2rem 24px 3rem; } .co-board .note { margin: 0 0 1.6rem; padding: 0; border: 0; color: #c7d3d7; background: none; font-size: 1rem; }
-html[data-user-color-scheme='light'] .co-board .comments { padding: 1rem; border-radius: 6px; background: #f6f8f8; }
 
 /* 关于 */
-.co-who { position: absolute; left: var(--x); } .co-who h1 { margin: 0 0 calc(20px * var(--k)); color: #fff; font-size: calc(84px * var(--f)); font-weight: 300; line-height: 1.25; letter-spacing: .02em; } .co-who p { margin: 0; color: #f2f6ff; font-size: calc(24px * var(--f)); line-height: calc(60px * var(--k)); }
+.co-who { position: absolute; left: var(--x); font-family: AwayJost, AwayAbout, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei UI Light", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; } .co-who h1 { margin: 0 0 calc(20px * var(--k)); color: #fff; font-size: calc(84px * var(--f)); font-weight: 300; line-height: 1.25; letter-spacing: .02em; } .co-who p { margin: 0; color: #f2f6ff; font-size: calc(24px * var(--f)); line-height: calc(60px * var(--k)); }
 .co-who b { display: inline-block; font-weight: inherit; white-space: nowrap; } .co-who i { display: inline-block; overflow: visible; font-style: normal; text-align: center; white-space: pre; } .co-ear { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .co-who, .co-who * { transition: none !important; } /* 每个字的宽度要量准，不能量到渐变到一半的 */
 .co-send { position: absolute; border-radius: 50%; }

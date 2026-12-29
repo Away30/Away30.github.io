@@ -81,7 +81,10 @@
       S.vh = window.innerHeight; S.W = root.clientWidth; S.tall = S.W < S.vh; S.calm = still.matches;
       S.k = S.tall ? clamp(S.W / 390, .82, 1.5) : clamp(Math.min(S.W / 1440, S.vh / 900), .62, 1.35); S.box.style.setProperty('--k', S.k.toFixed(3)); S.box.classList.toggle('co-tall', S.tall);
       S.x0 = S.tall ? 24 * S.k : Math.max(28, S.W * .0625); S.box.style.setProperty('--x', S.x0.toFixed(1) + 'px'); if (S.before) { S.before(); }
-      S.H = Math.min(S.box.offsetHeight, S.vh * 1.8); S.cv.style.height = S.H + 'px'; var D = Math.min(S.tall ? 2 : 1.6, Math.max(1, window.devicePixelRatio || 1)); S.D = D; S.cv.width = Math.round(S.W * D); S.cv.height = Math.round(S.H * D);
+      S.H = Math.min(S.box.offsetHeight, S.vh * 1.8); S.cv.style.height = S.H + 'px'; var D = Math.min(S.tall ? 2 : 1.6, Math.max(1, window.devicePixelRatio || 1)); S.D = D; var width = Math.round(S.W * D), height = Math.round(S.H * D);
+      if (S.cv.width !== width) { S.cv.width = width; }
+      if (S.cv.height !== height) { S.cv.height = height; }
+      S.waiting = false;
       if (S.layout) { S.layout(); }
     };
     S.go = function (draw) { // draw(过了几秒) 返回 true = 这一帧在动，要跟满刷新率；平时 30 帧就够
@@ -99,8 +102,12 @@
         var gap = t - last, g = S.g;
         if (!S.calm) {
           refresh();
-          if ((last && !busy && gap < 30) || window.pageYOffset > S.H) { return; }
+          // 切换时降低空闲前景的刷新频率，点击和栏目自身的过渡继续响应。
+          var cruising = root.classList.contains('voyage-flying');
+          if ((last && !busy && gap < (cruising ? 95 : 30)) || window.pageYOffset > S.H) { return; }
         }
+        // 飞行期间前景尚未开始发波，保留已画好的头像，避免反复清空整屏透明画布。
+        if (S.waiting && S.inFlight && S.inFlight()) { return; }
         var d = last ? Math.min(.1, gap / 1000) : .016;
         last = t;
         if (!S.calm) { S.T += d; }
@@ -426,7 +433,7 @@
 
   // ---------------------------------------------------------------- talking：一次一句，换句时字散成一个小星系，再聚成下一句
   function talking(board, alive, says) {
-    // 暂无动态时仍保留星球和下面的评论，不启动文字粒子画布或日期导航。
+    // 暂无动态时仅保留星球，不启动文字粒子画布或日期导航。
     if (!says.length) {
       var empty = el('section', 'co co-talking ap-ui');
       empty.setAttribute('aria-label', 'Talking');
@@ -472,24 +479,50 @@
    * 字一直都在，电波只负责点亮；每 9 秒有一道强的，扫过时字会闪成乱码再变回来。点空间站可以马上发一道。
    */
   function about(board, alive) {
-    var S = Stage('about', board, alive), V = window.AwayVoyage, D = [0, 0, 1], q = 1, P = null, art = null, X = 0, Y = 0, Z = 1, AX = 0, AY = 0, big = -9, chars = [], ask = document.getElementById('subtitle'), src = [], sea = new Image(), BITS = '01/\\|+=<>:·-'; root.classList.add('co-tied'); sea.onload = function () { if (S.refresh) { S.refresh(); } }; sea.src = '/img/voyage/neptune.webp';
+    var S = Stage('about', board, alive), V = window.AwayVoyage, D = [0, 0, 1], q = 1, P = null, art = null, X = 0, Y = 0, Z = 1, AX = 0, AY = 0, big = -9, radius = 0, chars = [], ask = document.getElementById('subtitle'), src = [], sea = new Image(), BITS = '01/\\|+=<>:·-'; root.classList.add('co-tied'); sea.onload = function () { S.waiting = false; if (S.refresh) { S.refresh(); } }; sea.src = '/img/voyage/neptune.webp';
     each(board.querySelectorAll('.page-content p'), function (p) { p.innerHTML.split(/<br\s*\/?>/i).forEach(function (h) { var t = el('i'); t.innerHTML = h; if (t.textContent.trim()) { src.push(t.textContent.trim()); } }); }); if (!src.length) { return false; }
     var spell = function (tag, cls, s) { var n = el(tag, cls), v = n.appendChild(el('span', '')); v.setAttribute('aria-hidden', 'true'); n.appendChild(el('span', 'co-ear', s)); (s.match(/[A-Za-z0-9]+|[^]/gu) || []).forEach(function (w) { var b = v.appendChild(el('b', '')); Array.from(w).forEach(function (c) { chars.push({ e: b.appendChild(el('i', '', c)), s: c, now: c, h: tag === 'h1', i: chars.length }); }); }); return n; };
     var words = S.add(el('div', 'co-who')); words.appendChild(spell('h1', '', ask && ask.title || '我是谁？')); src.forEach(function (s) { words.appendChild(spell('p', '', s)); });
     var send = S.add(el('button', 'co-send')); send.type = 'button'; send.setAttribute('aria-label', '再发一道电波'); send.addEventListener('click', function () { if (!S.calm) { big = S.T; } });
-    window.fetch('/img/about/portrait.json').then(function (r) { return r.json(); }).then(function (j) { P = j; if (S.box.isConnected) { S.layout(); S.refresh(); } }).catch(function () { /* 头像没取到，字照样在 */ });
+    window.fetch('/img/about/portrait.json').then(function (r) { return r.json(); }).then(function (j) { P = j; S.waiting = false; if (S.box.isConnected) { S.layout(); S.refresh(); } }).catch(function () { /* 头像没取到，字照样在 */ });
     S.before = function () { S.box.style.minHeight = S.tall ? Math.max(S.vh, S.vh * .30 + S.W * .455 + (238 + 74 + src.length * 40 + 60) * S.k) + 'px' : Math.round(Math.max(S.vh, 58 + (620 + src.length * 60) * S.k)) + 'px'; };
     S.layout = function () {
       if (S.calm) { big = -9; }
       D = V ? V.disc('neptune') : [S.W * .735, S.vh * .47, S.vh * .36]; q = D[2] / 327; AX = D[0] - 3.4 * q; AY = D[1] - 172 * q; send.style.left = D[0] - 73 * q + 'px'; send.style.top = D[1] - 193 * q + 'px'; send.style.width = 220 * q + 'px'; send.style.height = 210 * q + 'px';
       if (S.tall) { Z = .52 * S.k; X = S.x0 - 30 * S.k; Y = D[1] + D[2] - 28 * S.k; words.style.top = (Y + 454 * Z + 6 * S.k).toFixed(0) + 'px'; } else { Z = .96 * S.k; X = S.x0 - 46 * S.k; Y = Math.max(58, 58 * S.k + (S.vh - 900 * S.k) * .5); words.style.top = (Y + 452 * S.k).toFixed(0) + 'px'; }
-      chars.forEach(function (c) { c.e.style.width = ''; if (c.now !== c.s) { c.e.textContent = c.now = c.s; } }); var at = chars.map(function (c) { var r = c.e.getBoundingClientRect(), o = S.box.getBoundingClientRect(); return [r.left - o.left + r.width / 2, r.top - o.top + r.height / 2, r.width]; }); chars.forEach(function (c, i) { c.r = Math.hypot(at[i][0] - AX, at[i][1] - AY); c.e.style.width = at[i][2].toFixed(2) + 'px'; });
-      if (!P || !window.Path2D || !S.cv.getContext('2d')) { return; } var n = Math.ceil(512 * Z * S.D), path = new Path2D(P.path), make = function (c, b, half) { var e = document.createElement('canvas'), h = e.getContext('2d'), q = half ? .5 : 1; e.width = e.height = Math.ceil(n * q); h.scale(Z * S.D * q, Z * S.D * q); h.fillStyle = c; if (b) { h.shadowColor = 'rgba(90,160,255,.95)'; h.shadowBlur = b; } h.beginPath(); h.rect(0, 0, 512, 512); h.arc(213, 286.5, 23, 0, 7); h.clip('evenodd'); h.fill(path, 'evenodd'); return e; };
-      art = { n: n, line: make('rgba(196,218,255,.86)', 0), glow: make('#a9d0ff', 5.5 * S.D, true), tmp: make('#fff', 0, true) }; // 光晕本来就糊，用一半的清晰度，省四分之三的力气
+      chars.forEach(function (c) { c.e.style.width = ''; if (c.now !== c.s) { c.e.textContent = c.now = c.s; } }); var o = S.box.getBoundingClientRect(), at = chars.map(function (c) { var r = c.e.getBoundingClientRect(); return [r.left - o.left + r.width / 2, r.top - o.top + r.height / 2, r.width]; }); chars.forEach(function (c, i) { c.r = Math.hypot(at[i][0] - AX, at[i][1] - AY); c.e.style.width = at[i][2].toFixed(2) + 'px'; });
+      // 按实际最远的字和头像确定传播半径，宽屏与竖屏都要留出褪光距离。
+      radius = Math.max(Math.hypot(Math.max(Math.abs(AX - X), Math.abs(AX - X - Z * 512)),
+        Math.max(Math.abs(AY - Y), Math.abs(AY - Y - Z * 512))),
+        chars.reduce(function (r, c) { return Math.max(r, c.r); }, 0)) + 300;
+      if (!P || !window.Path2D || !S.g) { return; }
+      var n = Math.ceil(512 * Z * S.D);
+      if (art && art.n === n && art.d === S.D) { return; }
+      // 字体就绪会重新量字，头像尺寸相同时无需再次描边。光晕也从同一份线稿生成。
+      var line = document.createElement('canvas'), glow = document.createElement('canvas'), tmp = document.createElement('canvas');
+      line.width = line.height = n;
+      glow.width = glow.height = tmp.width = tmp.height = Math.ceil(n / 2);
+      var h = line.getContext('2d');
+      h.scale(Z * S.D, Z * S.D);
+      h.fillStyle = 'rgba(196,218,255,.86)';
+      h.beginPath(); h.rect(0, 0, 512, 512); h.arc(213, 286.5, 23, 0, 7); h.clip('evenodd');
+      h.fill(new Path2D(P.path), 'evenodd');
+      h = glow.getContext('2d');
+      h.shadowColor = 'rgba(90,160,255,.95)'; h.shadowBlur = 5.5 * S.D;
+      h.drawImage(line, 0, 0, glow.width, glow.height);
+      art = { n: n, d: S.D, line: line, glow: glow, tmp: tmp };
     };
     function lens() { // 镜头里的海王星倒影
       var g = S.g, x = X + 213 * Z, y = Y + 286.5 * Z, r = 23.3 * Z; g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.save(); g.beginPath(); g.arc(x, y, r, 0, 7); g.clip(); g.fillStyle = '#02050d'; g.fillRect(x - r, y - r, 2 * r, 2 * r);
-      if (sea.naturalWidth) { var s = r * 2.62; g.filter = 'brightness(1.45) saturate(1.15)'; g.drawImage(sea, x - s / 2, y - s / 2, s, s); g.filter = 'none'; } g.fillStyle = 'rgba(255,255,255,.92)'; g.beginPath(); g.ellipse(x + r * .36, y - r * .36, r * .2, r * .25, -.6, 0, 7); g.fill(); g.restore();
+      if (sea.naturalWidth) { var s = r * 2.62;
+        if (!art.lens) {
+          var image = art.lens = document.createElement('canvas');
+          image.width = image.height = Math.ceil(s * S.D);
+          var ctx = image.getContext('2d');
+          ctx.filter = 'brightness(1.45) saturate(1.15)';
+          ctx.drawImage(sea, 0, 0, image.width, image.height);
+        }
+        g.drawImage(art.lens, x - s / 2, y - s / 2, s, s); } g.fillStyle = 'rgba(255,255,255,.92)'; g.beginPath(); g.ellipse(x + r * .36, y - r * .36, r * .2, r * .25, -.6, 0, 7); g.fill(); g.restore();
     }
     function man(W) {
       var g = S.g, T = S.T, w = 512 * Z, n = art.n, cx = X + w / 2, H = 6, hot = W.filter(function (v) { return v[2]; })[0], sp = spot('214,230,255'); g.globalCompositeOperation = 'lighter';
@@ -502,12 +535,15 @@
       W.forEach(function (v) { var b = (v[2] ? 210 : 80) * Math.max(.5, q); if (v[0] < 40 || v[0] - b > far) { return; } h.setTransform(1, 0, 0, 1, 0, 0); h.globalCompositeOperation = 'copy'; h.drawImage(art.glow, 0, 0); h.globalCompositeOperation = 'destination-in'; var G = h.createRadialGradient(ax, ay, Math.max(0, v[0] - b) * f, ax, ay, (v[0] + 3) * f); G.addColorStop(0, 'rgba(0,0,0,0)'); G.addColorStop(.97, 'rgba(0,0,0,1)'); G.addColorStop(1, 'rgba(0,0,0,0)'); h.fillStyle = G; h.fillRect(0, 0, m, m); g.globalAlpha = Math.min(1, v[1] * (v[2] ? 1 : .8)); g.drawImage(art.tmp, X, Y, w, w); });
       lens(); var lx = X + 213 * Z, ly = Y + 286.5 * Z, fl = hot ? hot[0] - Math.hypot(lx - AX, ly - AY) : -1; if (fl > 0) { var e = Math.exp(-fl / 85), z = (26 + 150 * e) * Z, z2 = 190 * e * Z; g.globalCompositeOperation = 'lighter'; g.globalAlpha = e; g.drawImage(spot('205,228,255'), lx - z, ly - z, z * 2, z * 2); g.drawImage(spot('235,244,255'), lx - z2, ly - 2.5, z2 * 2, 5); } g.globalCompositeOperation = 'source-over'; // 扫到镜头时闪一下，像按了快门
     }
+    S.inFlight = function () { return !!(V && document.getElementById('voyage') && V.at() !== 'neptune'); };
     S.go(function () {
-      var g = S.g, T = S.T, t = S.calm ? 1.9 : T + 20, W = [], here = !V || !document.getElementById('voyage') || V.at() === 'neptune', speed = 330 * Math.max(.72, q), reach = S.tall ? 1.35 : 1, GAP = 1.15; if (here && S.seen === undefined) { S.seen = T; big = S.calm ? -9 : T + .4; } if (S.seen !== undefined && !S.calm && T - big > 9) { big = T; } // 飞到海王星再开始发
-      if (here) { for (var k = Math.floor((t - 4) / GAP); k * GAP <= t; k += 1) { W.push([(t - k * GAP) * speed, .5 + .18 * Math.sin(k * 2.4), 0]); } var br = (T - big) * speed * 1.25; if (big > 0 && br > 0 && br < 1500) { W.push([br, 1, 1]); } }
+      S.waiting = !S.calm && S.inFlight();
+      var g = S.g, T = S.T, t = S.calm ? 1.9 : T + 20, W = [], here = !S.inFlight(),
+        speed = Math.max(330 * Math.max(.72, q), radius / 4), reach = S.tall ? 1.35 : 1, GAP = 1.15; if (here && S.seen === undefined) { S.seen = T; big = S.calm ? -9 : T + .4; } if (S.seen !== undefined && !S.calm && T - big > 9) { big = T; } // 飞到海王星再开始发
+      if (here) { for (var k = Math.floor((t - 4) / GAP); k * GAP <= t; k += 1) { W.push([(t - k * GAP) * speed, .5 + .18 * Math.sin(k * 2.4), 0]); } var br = (T - big) * speed * 1.25; if (big > 0 && br > 0 && br < radius) { W.push([br, 1, 1]); } }
       var from = S.tall ? .36 : .6, to = S.tall ? 1.22 : 1.48, mid = (from + to) / 4; g.globalCompositeOperation = 'lighter';
       W.forEach(function (v) {
-        var r = v[0], hot = v[2], life = (1 - sm(760 * Math.max(.7, q), 1290 * Math.max(.7, q) * reach, r)) * sm(14, 60, r); if (life <= .01) { return; }
+        var r = v[0], hot = v[2], life = (1 - sm(760 * Math.max(.7, q), Math.max(radius, 1290 * Math.max(.7, q) * reach), r)) * sm(14, 60, r); if (life <= .01) { return; }
         for (var i = 0; i < (hot ? 7 : 3); i += 1) { var R = r - i * (hot ? 9 + i * 1.6 : 7); if (R < 12) { continue; } var G = g.createConicGradient ? g.createConicGradient(0, AX, AY) : null, c = i ? '96,160,255' : '186,218,255'; if (G) { [[0, 0], [from / 2, 0], [mid - .1, .9], [mid - .02, 1], [mid + .08, .9], [to / 2, 0], [1, 0]].forEach(function (s) { G.addColorStop(clamp(s[0], 0, 1), 'rgba(' + c + ',' + s[1] + ')'); }); } g.strokeStyle = G || 'rgba(' + c + ',.5)'; g.globalAlpha = Math.min(1, life * v[1] * (i ? .62 * Math.pow(1 - i / 8, 1.6) : 1)); g.lineWidth = hot ? (i ? 1.5 : 3) : (i ? 1 : 1.7); g.beginPath(); g.arc(AX, AY, R, from * Math.PI, to * Math.PI); g.stroke(); }
       });
       if (here) { var beat = Math.exp(-(t % GAP) * 3.2), bb = T - big > 0 && T - big < 1.3 && big > 0 ? 1 - (T - big) / 1.3 : 0, z = (20 + 16 * beat + 70 * bb) * Math.max(.6, q); g.globalAlpha = .55 + .45 * beat; g.drawImage(spot('150,200,255'), AX - z, AY - z, z * 2, z * 2); } g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; if (art) { man(W); }

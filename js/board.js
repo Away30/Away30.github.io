@@ -7,7 +7,7 @@
 window.AwayBoard = (() => {
   'use strict';
 
-  // 服务配置并验收前维持原评论框。这里只填公开的 HTTPS 地址，凭据只放在 Worker。
+  // 服务配置并验收前只展示旧留言。这里只填公开的 HTTPS 地址，凭据只放在 Worker。
   const WRITE = false;
   const ENDPOINT = '';
   const LIMIT = 8;

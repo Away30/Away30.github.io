@@ -190,7 +190,7 @@ html[data-user-color-scheme=light] .pk-c{box-shadow:0 -1px 0 rgba(0,0,0,.45),0 -
 html[data-user-color-scheme=light] .pk-w{background:linear-gradient(180deg,#131b21,#1b252c 55%,#202b32);box-shadow:inset 0 3px 8px rgba(0,0,0,.7),0 1px 0 #fff}
 html[data-user-color-scheme=light] .pk-slot{box-shadow:0 8px 14px -8px rgba(8,30,40,.55)}
 /* 上面那句话、下面原来的评论框，和卡片左右对齐。写留言的凹槽打开以后，原来的评论框就不显示了 */
-.page-content>p:has(+.pk-host),.pk-host+#comments{max-width:640px;margin-left:auto;margin-right:auto}.pk-look{margin-bottom:48px}.pk-host:not(.pk-look)+#comments{display:none}
+.pk-look{margin-bottom:48px}.pk-host+#comments{display:none}
 /* 手机上这一页不长，“回到顶部”的按钮正好压在星球上，不要了 */
 main:has(.pk-ph) #scroll-top-button{display:none}
 @media print{.pk-win{opacity:1!important}}

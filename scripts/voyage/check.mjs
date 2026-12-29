@@ -21,7 +21,7 @@ const old = mkdtempSync(join(tmpdir(), 'voyage-'));
 execFileSync('sh', ['-c', `git archive "$1" | tar x -C "$2"`, 'sh', BASE, old], { cwd: ROOT });
 const files = git('ls-tree', '-r', BASE, '--name-only').split('\n').filter(Boolean);
 const changed = files.filter((f) => !existsSync(join(ROOT, f)) || !readFileSync(join(ROOT, f)).equals(readFileSync(join(old, f))));
-ok('原站文件只改了样式、导航与搜索脚本，和“关于”的介绍、头像', changed.every((f) => ['css/cyberpunk.css', 'js/cyberpunk.js', 'js/local-search.js', 'about/index.html', 'img/avatar.png'].includes(f)), changed.join(', '));
+ok('原站文件只改了样式、导航、评论与搜索脚本，和“关于”的介绍、头像', changed.every((f) => ['css/cyberpunk.css', 'js/cyberpunk.js', 'js/local-search.js', 'js/utils.js', 'about/index.html', 'img/avatar.png'].includes(f)), changed.join(', '));
 
 const TYPE = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', json: 'application/json', webp: 'image/webp', avif: 'image/avif', bin: 'application/octet-stream', jpg: 'image/jpeg', png: 'image/png', gif: 'image/gif', xml: 'application/xml', webm: 'video/webm', mp4: 'video/mp4' };
 const serve = (dir) => new Promise((done) => {
@@ -44,6 +44,89 @@ async function open(ctx = {}) {
   const p = await x.newPage(); p.on('pageerror', (e) => errors.push(e.message)); return { p, x, errors };
 }
 const idle = (p) => p.waitForFunction(() => window.AwayVoyage && !window.AwayVoyage.state().busy, null, { timeout: 15000 }).catch(async (e) => { throw new Error('15 秒还没停下：' + await p.evaluate(() => location.pathname + ' ' + JSON.stringify(window.AwayVoyage && window.AwayVoyage.state())) + '\n' + e.stack); });
+
+// 直接打开时旧模板立即执行脚本，站内跳转时会再次执行。两种入口都不能请求 GitHub 登录。
+const guestPages = async () => {
+  const {p, x, errors} = await open({reducedMotion: 'reduce'});
+  const hits = [];
+  p.on('request', req => { if (new URL(req.url()).hostname === 'utteranc.es') hits.push(req.url()); });
+  for (const path of ['/talking/', '/board/', '/talking/index.html', '/board/index.html']) {
+    if (path.endsWith('index.html')) {
+      await p.evaluate(h => AwayVoyage.go(h), path);
+      await p.waitForFunction(h => location.pathname === h, path);
+      await idle(p);
+    } else { await p.goto(B.url + path); }
+    await p.waitForSelector(path.startsWith('/board/') ? '.pk-host' : '.co-talking');
+    await p.evaluate(() => window.scrollTo({top:document.body.scrollHeight, behavior:'instant'}));
+    await p.waitForTimeout(150);
+    const quiet = await p.evaluate(() => {
+      const box = document.querySelector('#comments');
+      return box?.hidden && !box.querySelector('iframe,script[src]') && document.querySelector('.page-content > p').hidden;
+    });
+    ok(path + ' 无登录框、旧提示或评论请求', quiet && !hits.length && !errors.length, hits.concat(errors).join());
+  }
+  await p.goto(B.url + '/links/');
+  await p.evaluate(() => window.scrollTo({top:document.body.scrollHeight, behavior:'instant'}));
+  await p.waitForTimeout(500);
+  ok('其他页面的原评论加载不受影响', hits.length > 0 && !errors.length, errors.join());
+  await x.close();
+};
+
+// 飞船图集在后台拆分，逐像素对照原图的每一格。没有 Worker 时应当得到同样的画面。
+const shipFrames = async () => {
+  for (const worker of [true, false]) {
+    const {p,x,errors} = await open({viewport:{width:worker?1100:390,height:800},reducedMotion:'reduce'});
+    if (!worker) await p.addInitScript(() => { window.Worker = undefined; });
+    await p.route('**/js/voyage.js', r => r.fulfill({
+      contentType:'text/javascript',
+      body:readFileSync(join(ROOT,'js/voyage.js'),'utf8')
+        .replace('function start() {','window.shipTest = () => SHIP && [SHIP, SHEET]; function start() {')
+        .replace('j.cells = data.cells;', 'j.worker = true; j.cells = data.cells;')
+    }));
+    await p.goto(B.url+'/talking/');
+    await p.waitForFunction(()=>window.shipTest?.(), null, {timeout:18000});
+    const result = await p.evaluate(async () => {
+      const [j,path] = window.shipTest();
+      const atlas = await createImageBitmap(await (await fetch(path)).blob());
+      const cv = document.createElement('canvas'), ctx = cv.getContext('2d',{willReadFrequently:true});
+      cv.width=j.w; cv.height=j.h;
+      function pixels(b) {
+        ctx.globalCompositeOperation='copy'; ctx.drawImage(b,0,0);
+        return new Uint32Array(ctx.getImageData(0,0,j.w,j.h).data.buffer);
+      }
+      let bad = 0;
+      for (let i=0; i<j.at.length; i++) {
+        const ref = await createImageBitmap(atlas,i%j.cols*j.w,Math.floor(i/j.cols)*j.h,j.w,j.h);
+        const a = pixels(ref), b = pixels(j.cells[i]);
+        ref.close();
+        for (let k=0;k<a.length;k++) if (a[k]!==b[k]) { bad++; break; }
+      }
+      atlas.close(); return {worker:!!j.worker, frames:j.cells.length, bad};
+    });
+    ok((worker?'桌面后台':'手机无后台线程')+'拆分飞船图集和原图一致', result.worker===worker && result.frames===60 && !result.bad && !errors.length,JSON.stringify(result)+errors.join());
+    await x.close();
+  }
+};
+
+const signal = async () => {
+  const {p, x, errors} = await open({viewport:{width:2560,height:1600}});
+  await p.goto(B.url + '/about/');
+  await p.waitForSelector('.co-who');
+  await p.evaluate(async () => {
+    await document.fonts.ready;
+    const chars = [...document.querySelectorAll('.co-who i')].filter(e => e.textContent.trim());
+    const touched = new Set();
+    window.signalDone = () => chars.length > 0 && touched.size === chars.length;
+    new MutationObserver(records => {
+      for (const record of records) if (chars.includes(record.target)) touched.add(record.target);
+    }).observe(document.querySelector('.co-who'), {childList:true, subtree:true});
+    document.querySelector('.co-send').click();
+  });
+  const seen = await p.waitForFunction(() => window.signalDone(), null, {timeout:13000}).then(()=>true,()=>false);
+  ok('宽屏电波到达每个字，中英文字体都已加载', seen && !errors.length && await p.evaluate(() =>
+    ['AwayAbout','AwayJost'].every(f => [...document.fonts].some(t => t.family === f && t.status === 'loaded'))),errors.join());
+  await x.close();
+};
 
 // ---- 逐页对照
 const snap = () => {
@@ -139,7 +222,7 @@ const board = async () => {
   const ready = (p) => p.waitForFunction(() => { const w = document.querySelector('.pk-win'); return w && getComputedStyle(w).opacity === '1'; }, null, { timeout: 8000 }).catch(() => {}), strip = (p, i) => p.evaluate((k) => { const q = document.querySelectorAll('.pk-c')[k].getBoundingClientRect(); return [q.left + 90, q.top + 20]; }, i);
   await Promise.all([(async () => {
     const { p, x, errors } = await open(); await p.goto(B.url + '/board/', { waitUntil: 'load' }); await ready(p); await p.waitForTimeout(1800); let v = await look(p);
-    ok('留言板：4 条留言和 2 条回信都在，原来的评论区还在下面', v.cards === 4 && !v.lost.length && v.count === '留言4' && v.open === 3 && v.under === 'comments' && !(await p.content()).includes('你才是'), JSON.stringify(v));
+    ok('留言板：4 条留言和 2 条回信都在，不显示旧登录框', v.cards === 4 && !v.lost.length && v.count === '留言4' && v.open === 3 && v.under === 'comments' && await p.locator('#comments').isHidden() && !(await p.content()).includes('你才是'), JSON.stringify(v));
     await p.evaluate(() => { document.documentElement.style.scrollBehavior = 'auto'; scrollTo(0, 330); }); await p.waitForTimeout(200); const h = v.h; await p.mouse.click(...await strip(p, 1)); await p.waitForTimeout(1300); v = await look(p); ok('点第 2 张，换它抽出来，整叠高度不变', v.open === 1 && v.h === h, JSON.stringify(v));
     await p.evaluate(() => document.querySelector('.pk-c').focus()); await p.keyboard.press('Enter'); await p.waitForTimeout(300); v = await look(p); ok('键盘也能点开', v.open === 0, JSON.stringify(v));
     await p.evaluate(() => { window.AwayVoyage.pinned = true; window.AwayVoyage.go('/archives/'); }); await idle(p); v = await look(p); ok('离开留言板：明信片收干净', !v.hosts, JSON.stringify(v));
@@ -416,9 +499,9 @@ const columns = async () => {
     await foot(list[0].date.replace(/-/g, '.')); await p.waitForTimeout(3600);
     ok('talking：按日期切换短句', await say() === list[0].text.replace(/\s/g, ''), await say());
   }
-  ok('talking：保留下方评论区', await p.evaluate(() => {
+  ok('talking：不挂载旧评论区', await p.evaluate(() => {
     const e = document.querySelector('#comments');
-    return e && e.getBoundingClientRect().top >= innerHeight && getComputedStyle(e.closest('#board > *')).display !== 'none';
+    return e && e.hidden && !e.querySelector('script[src], iframe');
   }));
   const sample = await open({ reducedMotion: 'reduce' });
   await sample.x.route('**/data/talking.json', route => route.fulfill({json: [
@@ -841,7 +924,7 @@ const search = async () => {
   }
 };
 
-const only = process.env.ONLY && process.env.ONLY.split(','), jobs = { compare, degrade, radio, tickets, board, frame, journey, journeyElse, planets }, heavy = { navigate, slow, columns, paper, living, lowland, graphics, resolution, postcards, home, compatibility, compactPages, search };
+const only = process.env.ONLY && process.env.ONLY.split(','), jobs = { compare, degrade, radio, tickets, board, frame, journey, journeyElse, planets }, heavy = { shipFrames, guestPages, signal, navigate, slow, columns, paper, living, lowland, graphics, resolution, postcards, home, compatibility, compactPages, search };
 const queue = Object.keys(jobs).filter((k) => !only || only.includes(k)); await Promise.all([0, 1, 2, 3].map(async () => { while (queue.length) await jobs[queue.shift()](); })); // 同时最多四组，再多就互相拖慢、误报超时
 for (const k of Object.keys(heavy)) if (!only || only.includes(k)) await heavy[k](); // 实时渲染吃 CPU；navigate 和 slow 要量时间；paper 要连算三年多的报纸，会把这个脚本占住二十多秒，别的组等不到回应就会误报超时。都放在最后一项一项跑
 await browser.close(); A.s.close(); B.s.close(); rmSync(old, { recursive: true, force: true });

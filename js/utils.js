@@ -149,6 +149,18 @@ Fluid.utils = {
 
   loadComments: function(selectors, loadFunc) {
     var ele = document.querySelector('#comments[lazyload]');
+    // 这两页保留挂载点，但不注册旧评论的滚动监听，也不加载第三方登录框。
+    if (selectors === '#comments' && /^\/(talking|board)(?:\/index\.html|\/)?$/.test(location.pathname)) {
+      var box = document.getElementById('comments');
+      if (box) {
+        box.hidden = true;
+        var prompt = box.parentElement.querySelector(':scope > p:first-child');
+        if (prompt && prompt.nextElementSibling && prompt.nextElementSibling.matches('#comments, .pk-host')) {
+          prompt.hidden = true;
+        }
+      }
+      return;
+    }
     if (ele) {
       var callback = function() {
         loadFunc();

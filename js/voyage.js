@@ -176,7 +176,15 @@
   }
   function backdrop(star) { // 交给 tick 分帧慢慢算，算好之前先是底色
     if (star.song) { star = SKY[DEEP]; } if (star.era) { star = STARS[1]; } if (backs[star.id]) { return backs[star.id]; }
-    var keys = Object.keys(backs); if (keys.length > 2) { keys.forEach(function (k) { if (k !== skyOf(SKY[here]) && !(trip && (skyOf(trip.from) === k || skyOf(trip.to) === k))) { delete backs[k]; } }); }
+    var keys = Object.keys(backs);
+    if (keys.length > 2) {
+      keys.forEach(function (k) {
+        if (k === skyOf(SKY[here]) || trip && (skyOf(trip.from) === k || skyOf(trip.to) === k)) { return; }
+        var index = brewing.indexOf(backs[k]);
+        if (index >= 0) { brewing.splice(index, 1); }
+        delete backs[k];
+      });
+    }
     LAT = LAT || lattice(); dots();
     var bw = W + 2 * side(), bh = H * (1 + 2 * PAD), far = sheet(bw * D, bh * D), near = sheet(Math.min(small ? 280 : !gpu ? 440 : 760, bw / 2.4), Math.min(small ? 280 : !gpu ? 440 : 760, bw / 2.4) * bh / bw), fine = sheet(Math.min(small ? 440 : !gpu ? 720 : 1240, bw * D / 1.5), Math.min(small ? 440 : !gpu ? 720 : 1240, bw * D / 1.5) * bh / bw);
     var q = SPACE[star.id], p = rng(100 + q[2] * 77), ca = Math.cos(q[0] * RAD), sa = Math.sin(q[0] * RAD), T = star.tint.map(function (c) { return c.split(',').map(function (v) { return v / 255; }); }), unit = Math.max(W, H * 1.2), glowing = new Float32Array(fine.width * fine.height), dim = new Float32Array(fine.width * fine.height);
@@ -338,7 +346,7 @@
     }; document.head.appendChild(tag);
   }
   function lost() { if (!gpu) { return; } gpu.onlost = null; if (gpu.ok()) { gpu.keep([]); } gpu = null; gpuState = -1; tier = 0; frames = 0; spent = 0; blunt.id = ''; resize(); dirty = true; settle(); } // 显卡被系统收走了：换后台线程接着画
-  function level(big) { return big && !thrifty ? small || tier > 0 || (net.downlink || 9) < 3 || (navigator.deviceMemory || 8) < 8 ? 1 : 2 : 0; } // 用多大的贴面
+  function level(big) { return big && !thrifty ? trip || small || tier > 0 || (net.downlink || 9) < 3 || (navigator.deviceMemory || 8) < 8 ? 1 : 2 : 0; } // 用多大的贴面
   function lode(id, big) {
     // 天王星的冰缝对缩图敏感。停靠时先用中档直接接替海报，避免长时间放大远景贴面。
     if (id === 'uranus' && big && level(true)) {
@@ -346,7 +354,7 @@
       renderer.load(id, 1).then(function (q) {
         if (renderer !== gpu || renderer.stars[id] !== q) { return; }
         if (!q.N) { renderer.load(id, 0); }
-        if (level(true) > 1) { renderer.load(id, 2); }
+        if (!trip && level(true) > 1) { renderer.load(id, 2); }
         dirty = true;
       });
       return;
@@ -361,7 +369,7 @@
       });
       return;
     }
-    if (SONGS[id]) { var t = SONGS[id], n = small || tier > 0 || (navigator.deviceMemory || 8) < 8 ? 1 : 2; gpu.load(id, 0).then(function () { if (big && gpu && gpu.stars[id]) { gpu.load(id, 1).then(function () { dirty = true; if (n > 1 && gpu && gpu.stars[id]) { gpu.load(id, n); } }); } }); return; } gpu.load(id, id === 'ring' ? small ? 0 : big ? 2 : 1 : id === 'ice' ? Math.min(1, level(big)) : 0); if (big && id !== 'ring' && level(true)) { gpu.load(id, 0).then(function () { if (gpu && gpu.stars[id]) { gpu.load(id, level(true)).then(function (q) { if (q.fail && gpu && gpu.stars[id]) { gpu.load(id, 1); } dirty = true; }); } }); } }
+    if (SONGS[id]) { var t = SONGS[id], n = small || tier > 0 || (navigator.deviceMemory || 8) < 8 ? 1 : 2; gpu.load(id, 0).then(function () { if (big && gpu && gpu.stars[id]) { gpu.load(id, 1).then(function () { dirty = true; if (n > 1 && gpu && gpu.stars[id]) { gpu.load(id, n); } }); } }); return; } gpu.load(id, id === 'ring' ? small ? 0 : big && !trip ? 2 : 1 : id === 'ice' ? Math.min(1, level(big)) : 0); if (big && id !== 'ring' && level(true)) { gpu.load(id, 0).then(function () { if (gpu && gpu.stars[id]) { gpu.load(id, level(true)).then(function (q) { if (q.fail && gpu && gpu.stars[id]) { gpu.load(id, 1); } dirty = true; }); } }); } }
   function fit(id) { return gpu && (!SONGS[id] || gpu.enrol(id, SONGS[id])) ? gpu : null; } // 这颗能不能用显卡画
   function pose(id, X, Y, R, a, spin, down) { // 星球在画布上占哪一块、什么姿势
     var x0 = -4, y0 = -4, x1 = W + 4, y1 = H + 4, m = R * 1.16; if (!down) { x0 = Math.max(-4, X - m); y0 = Math.max(-4, Y - m); x1 = Math.min(W + 4, X + m); y1 = Math.min(H + 4, Y + m); if (x1 - x0 < 1 || y1 - y0 < 1) { return null; } }
@@ -508,6 +516,13 @@
   function faceUp(star, at) { partsOf(star.id).forEach(function (p) { also(p).forEach(function (id) { spin0[id] = at; }); }); } // 到站那一刻正好是最好看的一面
   function frameOf(id, r, par, spin) { // 要一张：上一张还没算完就先用手上的（位置和大小照样每帧更新）。r 是想要的半径（像素），机器慢就小一点
     var b = orbs[id], s = orbs[id + '-s'], o = b && b.ready ? b : s, big = id === 'ring', q; if (!o) { return null; }
+    // 飞行时工作线程优先让出算力。出发星球沿用最近一帧，目的地临近时再准备全尺寸球面。
+    if (trip && !SONGS[id]) {
+      var recent = o.bmp ? o : s && s.bmp ? s : null;
+      if (trip.from.id === id || (id === 'ring' && trip.from.id === 'earth') || (id === 'ice' && trip.from.id === 'jupiter')) {
+        if (recent && beat - recent.at < .15) { return recent; }
+      } else if (trip.u < .84 && got(poster(id))) { return recent; }
+    }
     // 降落时复用上一张，马上会被低空镜头盖住，不再计算画面以外的球面。
     if (land > 0 && !trip && !ride && !SONGS[id]) { return o.bmp ? o : s && s.bmp ? s : null; }
     // 首页滚动只改变取景。预先按轨道上的最大尺寸画地球，巨环退场时直接放大已有画面。
@@ -717,7 +732,7 @@
     var P = G && on && j ? pose(id, X, Y, R, a, sp, dim === 1 ? 0 : down) : null;
     // 极慢的显卡没法在靠近的几帧里画完大图。沿用已下载的停靠图，同时按到站的尺寸和角度画第一张底片。
     if (P && !down && trip && trip.to.id === id && !SONGS[id] && got(poster(id))) {
-      if (trip.prime === undefined) { trip.prime = G.meter.cost > 120 && !(LIT[id] && LIT[id].at && clock - LIT[id].seen < .15); }
+      if (trip.prime === undefined) { trip.prime = (tier > 0 || G.meter.cost > 34) && !(LIT[id] && LIT[id].at && clock - LIT[id].seen < .15); }
       if (trip.prime) {
         var docked = place(id), u0 = docked.s / q.w;
         var stillPose = pose(id, docked.x + q.x * u0, docked.y + q.y * u0, 10 * u0, 0, 0, 0);
@@ -857,11 +872,29 @@
   var SHEET = DIR + (small ? 'ship-s.webp' : 'ship.webp');
   function loadShip() {
     if (SHIP || !window.fetch) { return Promise.resolve(); }
-    return window.fetch(DIR + 'ship.json').then(function (r) { return r.json(); }).then(function (j) {
-      // 整张图集在后台线程解码一次，再切成小图；不支持的老浏览器用普通图片
-      var im = window.createImageBitmap ? window.fetch(SHEET).then(function (r) { return r.blob(); }).then(function (b) { return window.createImageBitmap(b); }) : load(SHEET);
-      return im.then(function (im) { return im && slice(j, im); });
-    }).catch(function () { });
+    var meta = window.fetch(DIR + 'ship.json').then(function (r) { return r.json(); });
+    var data = window.createImageBitmap && window.fetch(SHEET, { priority: 'low' }).then(function (r) { return r.blob(); });
+    return Promise.all([meta, data]).then(function (pair) {
+      var j = pair[0], blob = pair[1];
+      function fallback() {
+        var image = blob ? window.createImageBitmap(blob).catch(function () { return load(SHEET); }) : load(SHEET);
+        return image.then(function (im) { return im && slice(j, im); });
+      }
+      if (!blob || !window.Worker) { return fallback(); }
+      return new Promise(function (resolve, reject) {
+        var worker = new Worker('/js/ship-frames.js');
+        var timer = setTimeout(function () { finish(null); }, 8000);
+        function finish(data) {
+          if (!worker) { return; }
+          clearTimeout(timer); worker.terminate(); worker = null;
+          if (!data || !data.cells || data.cells.length !== j.at.length) { reject(); return; }
+          j.w = data.w; j.h = data.h; j.cells = data.cells; SHIP = j; dirty = true; resolve();
+        }
+        worker.onmessage = function (e) { finish(e.data); };
+        worker.onerror = worker.onmessageerror = function (e) { e.preventDefault(); finish(null); };
+        worker.postMessage({ blob: blob, n: j.at.length, cols: j.cols });
+      }).catch(fallback);
+    }).catch(function () { /* 船体素材不可用时仍能切换栏目 */ });
   }
   function slice(j, im) { // 拆成 60 张小图再用：每帧都到 1500 万像素的大图里取一格很慢。分批拆，不占住页面
     var n = j.at.length, cw = im.width / j.cols, ch = im.height / Math.ceil(n / j.cols), cells = [];
@@ -1114,14 +1147,23 @@
   }
   function fly(t) {
     var u = t.u, d = t.dir, A = t.from, B = t.to, cy = t.lane[0], yaw = d * course(u)[1] * RAD, a = course(u)[0] * RAD, k = boost(u), s = clamp(u / .46, 0, 1), v = clamp((u - .46) / .54, 0, 1);
-    var bb = backs[skyOf(B)], over = u > .72 && bb && bb.done && clock - bb.since > .9; if (!over) { clear(A, 1, -d * ease(0, .95, u), yaw); } clear(B, ease(.25, .72, u), d * (1 - ease(.05, 1, u)), yaw); // 盖满以后，底下那片就不用画了
+    var targetSky = backdrop(B); // 刚起飞就分帧准备下一片天空
+    var blend = ease(.25, .72, u);
+    // 目的地星空未就绪时延后交接，避免黑场。两种过渡用同一条连续曲线。
+    var ready = targetSky.done ? smooth(0, .9, clock - targetSky.since) : 0;
+    blend *= Math.max(ready, ease(.52, .86, u));
+    if (blend < 1) { clear(A, 1, -d * ease(0, .95, u), yaw); }
+    clear(B, blend, d * (1 - ease(.05, 1, u)), yaw); // 盖满以后，底下那片就不用画了
     fov = 1 - .12 * k; g.save(); g.translate(W / 2, H / 2); g.rotate(-d * .032 * ease(.24, .48, u) * (1 - ease(.48, .84, u))); g.translate(-W / 2, -H / 2); // 转向时镜头跟着歪一点
     warp(k, yaw, d * Math.cos(a), Math.sin(a), cy);
     if (v > 0) { planet(B, reach(v), d, 1, yaw, cy, smooth(0, .12, v), 0); }
     t.via.forEach(function (star, j) { // 途经的星球：从前方来，从身后走；都赶在目标变大之前过完，不和目标叠在一起
       var q = (u - .32 + .045 * (t.via.length - 1) - j * .09) / .20; if (q <= 0 || q >= 1) { return; }
       var e = eye(W / 2, cy + H * (j % 2 ? .10 : -.10), 1, d * 7 * (1 - 2 * q), 1.6 + j % 2, yaw, cy); if (!e) { return; }
-      solid(star.id, e[0], e[1], Math.min(W, H) * 1.1 * e[2], smooth(0, .2, q) * (1 - smooth(.8, 1, q)), -e[3] / RAD);
+      // 中途一闪而过的行星只用已解码的停靠图，省去多套贴图上传和球面计算。
+      var size = Math.min(W, H) * 1.1 * e[2], opacity = smooth(0, .2, q) * (1 - smooth(.8, 1, q));
+      if (got(poster(star.id)) || got(thumb(star.id))) { poster0(star.id, e[0], e[1], size, opacity); }
+      else { solid(star.id, e[0], e[1], size, opacity, -e[3] / RAD); }
     });
     fleet(A, calm * (1 - smooth(0, .10, u))); if (A.song && !glide) { var gone = 1 - smooth(0, .10, u); rail(A, gone, false); }
     if (s < 1) { planet(A, leave(s), d, -1, yaw, cy, 1 - smooth(.82, 1, s), dive(), t.off); }
@@ -1340,7 +1382,9 @@
     if (!gpu && tier > 0 && !flying && !glide && now < scrollUntil && last && dt < .078 &&
         Math.abs(coverNow() - cover) < .008 && !want && !loading && !ride && !reduceMQ.matches) { return; }
     var interval = gpu && !small ? (deep ? .030 : .0145) : (tier > 1 || deep ? .062 : .030);
-    if (flying) { interval = !gpu && (tier > 0 || brewing.length && !trip) ? .030 : .0075; }
+    if (flying) {
+      interval = trip ? (gpu && !tier ? .0075 : .0145) : !gpu && (tier > 0 || brewing.length) ? .030 : .0075;
+    }
     if (glide && !trip && !want && !flying && ebb() >= .98 && !dirty) { interval = .1; }
     if (last && dt < interval) { return; }
     if (gpu) { steady(glide && (freezePaper() || ebb() >= .98) ? 0 : flying || !small && !deep ? dt : 0); }
@@ -1358,7 +1402,7 @@
     if (trip) { step(real); } else { calm = Math.min(1, calm + dt * .9); if (ride) { rideStep(dt); } }
     if (tuck !== tuckTo) { tuck = still ? tuckTo : tuck + clamp(tuckTo - tuck, -dt * 1.4, dt * 1.4); }
     helm(trip ? real : dt, still); if (brewing.length) {
-      var ms = Math.max(trip ? (small ? 3 : 5) : 12, real * (trip ? 120 : 400));
+      var ms = trip ? (real > .02 ? 2 : 3) : Math.max(12, real * 400);
       brewing[0].step(!gpu ? Math.min(ms, trip ? 5 : now < zoomUntil ? 4 : 10) : ms);
     }
     var t0 = window.performance.now(); draw(); measure(real, window.performance.now() - t0, flying);
@@ -1415,6 +1459,9 @@
   // ---------------------------------------------------------------- 飞行控制
   function step(dt) {
     var t = trip, hold = t.u > .42 && !t.ready && t.wait < 6, L = laneOf(t.to), m = 1 - Math.exp(-dt * 3); // hold：目标页或星球图还没到，就在跃迁段继续飞，不让画面空着
+    if (!gpu && alive && !t.to.song && t.u >= .66 && tier < 2 && t.started !== t.aim) {
+      t.started = t.aim; wake(t.to, true);
+    }
     t.wait += hold ? dt : 0; t.rate += ((hold ? 0 : t.rush ? 2.6 : 1) - t.rate) * (1 - Math.exp(-dt * (hold ? 14 : 6))); // 赶路和等待都是慢慢加减速，不是一下变
     t.u = Math.min(1, t.u + dt * t.rate / t.time); t.lane = t.lane.map(function (v, i) { return v + (L[i] - v) * m; }); // 半路改道时，航道平滑地移过去
     var c = course(t.u)[0] * RAD, v = dt * Math.max(1, t.rate) * (.3 + 5.4 * ease(.12, .42, t.u) * (1 - .92 * ease(.54, .90, t.u))); runX += t.dir * Math.cos(c) * v; runZ += Math.sin(c) * v;
@@ -1427,7 +1474,11 @@
     t.via = STARS.slice(Math.floor(lo) + 1, Math.ceil(hi)); if (to < from) { t.via.reverse(); }
     if (t.via.length > 3) { t.via = [0, 1, 2].map(function (k) { return t.via[Math.floor((k + .5) * t.via.length / 3)]; }); } // 隔得远时只露三颗，挤在一起反而看不清
     round += 1; fetchStar(star).then(function () { if (t.aim === id) { t.ready = true; } });
-    trimOrbs(keepers([t.from, star, SKY[here]].concat(t.via))); if (star !== t.from) { faceUp(star, clock + t.time); } wake(star, true); if (!thrifty) { t.via.forEach(function (v) { if (rich && (alive || gpu)) { setTimeout(function () { load(poster(v.id)); }, 600); wake(v, false); } else { load(poster(v.id)); } }); }
+    trimOrbs(keepers([t.from, star, SKY[here]]));
+    if (star !== t.from) { faceUp(star, clock + t.time); }
+    // 最大贴面到站后由 settle 加载，避免飞行中解码、上传挤占一帧。
+    if (gpuState >= 0 || star.song || !alive) { wake(star, true); }
+    if (!thrifty) { t.via.forEach(function (v) { load(poster(v.id)); }); }
   }
   function sailTo(to) {
     if (trip) {
@@ -1730,7 +1781,7 @@
       var idleRun = window.requestIdleCallback || function (f) { setTimeout(f, 400); };
       idleRun(function () {
         settle(); var nav = net.saveData ? [] : Array.prototype.map.call(document.querySelectorAll('#navbar .nav-link[href^="/"]'), function (a) { return getPage(a.href).catch(function () { }); }); // 顶栏各页先取好（每页几 KB），点了马上就能换
-        Promise.all(nav).then(loadShip).then(function () { dirty = true; if (!thrifty) { STARS.forEach(function (s) { partsOf(s.id).forEach(function (p) { load(thumb(p), true); }); }); } });
+        Promise.all([loadShip(), Promise.all(nav)]).then(function () { dirty = true; if (!thrifty) { STARS.forEach(function (s) { partsOf(s.id).forEach(function (p) { load(thumb(p), true); }); }); } });
       }, { timeout: 2500 });
     });
     window.addEventListener('resize', function () { resize(); dirty = true; });
