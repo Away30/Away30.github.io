@@ -340,6 +340,15 @@ html:not([data-user-color-scheme='light']):has(#subtitle[title="Page not found"]
   text-shadow: 0 0 26px rgba(119, 245, 226, 0.18);
 }
 
+/* 给留言板标题末尾的空格和打字光标留出宽度。 */
+#banner .page-header:has(> #subtitle[title="你一定有很多话想对我说"]) {
+  white-space: nowrap;
+}
+
+#subtitle[title="你一定有很多话想对我说"] {
+  font-size: min(6.5vw, clamp(44px, 5.8vw, 88px));
+}
+
 /* 标题逐字打出来之前就占好一行，下面的文字不会跳 */
 #subtitle::before {
   content: "\200b";

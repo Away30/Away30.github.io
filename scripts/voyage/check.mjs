@@ -240,7 +240,26 @@ const board = async () => {
     await p.evaluate(() => { document.documentElement.style.scrollBehavior = 'auto'; scrollTo(0, 330); }); await p.waitForTimeout(200); const h = v.h; await p.mouse.click(...await strip(p, 1)); await p.waitForTimeout(1300); v = await look(p); ok('点第 2 张，换它抽出来，整叠高度不变', v.open === 1 && v.h === h, JSON.stringify(v));
     await p.evaluate(() => document.querySelector('.pk-c').focus()); await p.keyboard.press('Enter'); await p.waitForTimeout(300); v = await look(p); ok('键盘也能点开', v.open === 0, JSON.stringify(v));
     await p.evaluate(() => { window.AwayVoyage.pinned = true; window.AwayVoyage.go('/archives/'); }); await idle(p); v = await look(p); ok('离开留言板：明信片收干净', !v.hosts, JSON.stringify(v));
-    await p.evaluate(() => window.AwayVoyage.go('/board/')); await idle(p); await ready(p); v = await look(p); ok('再飞回来：还是一叠，不会叠两份', v.hosts === 1 && v.cards === 4 && v.seen && !errors.length, JSON.stringify(v) + errors.join()); await x.close();
+    await p.evaluate(() => window.AwayVoyage.go('/board/')); await idle(p); await ready(p); v = await look(p); ok('再飞回来：还是一叠，不会叠两份', v.hosts === 1 && v.cards === 4 && v.seen && !errors.length, JSON.stringify(v) + errors.join());
+    // 页面不溢出时也可能把最后一个字或打字光标挤到第二行。
+    await p.waitForFunction(() => {
+      const t = document.getElementById('subtitle');
+      return t.title && t.textContent.trim() === t.title;
+    });
+    for (const width of [1920, 1440, 390, 320]) {
+      await p.setViewportSize({ width, height: width >= 1000 ? 1080 : 844 });
+      const single = await p.locator('#subtitle').evaluate(async t => {
+        await document.fonts.ready;
+        await Promise.all(t.getAnimations().filter(a => a instanceof CSSTransition).map(a => a.finished.catch(() => {})));
+        const title = t.getBoundingClientRect(), box = t.parentElement.getBoundingClientRect();
+        const cursor = t.parentElement.querySelector('.typed-cursor')?.getBoundingClientRect();
+        return title.height <= parseFloat(getComputedStyle(t).lineHeight) + 1 &&
+          t.scrollWidth <= t.clientWidth + 1 && title.left >= box.left - 1 && title.right <= box.right + 1 &&
+          (!cursor || (cursor.top < title.bottom && cursor.right <= box.right + 1));
+      });
+      ok('留言板：标题与光标保持一行，宽度 ' + width, single);
+    }
+    await x.close();
   })(), (async () => {
     const { p, x, errors } = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }); await p.goto(B.url + '/board/', { waitUntil: 'load' }); await ready(p); await p.evaluate(() => { document.documentElement.style.scrollBehavior = 'auto'; scrollTo(0, 200); }); await p.waitForTimeout(1800);
     await p.touchscreen.tap(...await strip(p, 0)); await p.waitForTimeout(1700); const v = await look(p), t = await p.evaluate(() => { const q = document.querySelector('.pk-c').getBoundingClientRect().top; return q >= 0 && q + 190 < innerHeight; }); ok('手机：点开第 1 张，整张在屏内，不横向溢出', v.open === 0 && t && v.wide <= 0 && !errors.length, JSON.stringify([v, t]) + errors.join()); await x.close();
