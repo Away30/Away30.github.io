@@ -328,16 +328,25 @@ html:not([data-user-color-scheme='light']):has(#subtitle[title="Page not found"]
   letter-spacing: 0.14em;
 }
 
-#subtitle {
+#subtitle, .subtitle-measure {
   display: inline-block;
   max-width: 100%;
   color: #f2fffc;
   font-family: "SFMono-Regular", "Cascadia Code", "Menlo", "PingFang SC", monospace;
-  font-size: clamp(2.3rem, 5.8vw, 6.5rem);
+  font-size: min(clamp(2.3rem, 5.8vw, 6.5rem), var(--title-limit, 100vw));
   font-weight: 700;
   line-height: 1.06;
   letter-spacing: 0.04em;
   text-shadow: 0 0 26px rgba(119, 245, 226, 0.18);
+}
+
+/* 按完整标题测量字宽，避免打字时字号随字数变化。 */
+.subtitle-measure {
+  position: absolute;
+  visibility: hidden;
+  white-space: pre;
+  max-width: none;
+  font-size: 100px;
 }
 
 /* 给留言板标题末尾的空格和打字光标留出宽度。 */
@@ -346,7 +355,7 @@ html:not([data-user-color-scheme='light']):has(#subtitle[title="Page not found"]
 }
 
 #subtitle[title="你一定有很多话想对我说"] {
-  font-size: min(6.5vw, clamp(44px, 5.8vw, 88px));
+  font-size: min(6.5vw, clamp(44px, 5.8vw, 88px), var(--title-limit, 100vw));
 }
 
 /* 标题逐字打出来之前就占好一行，下面的文字不会跳 */
@@ -986,7 +995,7 @@ body.cyber-at-top #scroll-top-button {
   }
 
   #subtitle {
-    font-size: clamp(2rem, 10vw, 3.5rem);
+    font-size: min(clamp(2rem, 10vw, 3.5rem), var(--title-limit, 100vw));
   }
 
   #board {

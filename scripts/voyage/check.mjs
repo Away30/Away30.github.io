@@ -228,6 +228,43 @@ const tickets = async () => {
   ok('票根：票面图没有单独合成一层（否则高清屏会糊）', await p.evaluate(() => [...document.querySelectorAll('.ap-film')].every((i) => { const s = getComputedStyle(i); return s.willChange === 'auto' && s.transform.startsWith('matrix('); })));
   await p.evaluate(() => { window.AwayVoyage.go('/tags/'); }); await p.waitForTimeout(300); await idle(p); ok('票根：离开后收干净、没有报错', await p.evaluate(() => !document.querySelector('.ap-ticket')) && !errors.length, errors.join()); await x.close();
 };
+// ---- 居中头图：英文、中文和打字光标
+const singleTitle = async (p, name) => {
+  // 页面不溢出时也可能把最后一个字或打字光标挤到第二行。
+  await p.waitForFunction(() => {
+    const t = document.getElementById('subtitle');
+    return t.title && t.textContent.trim() === t.title;
+  });
+  for (const width of [1920, 1440, 768, 767, 390, 320]) {
+    await p.setViewportSize({ width, height: width >= 1000 ? 1080 : 844 });
+    const single = await p.locator('#subtitle').evaluate(async t => {
+      await document.fonts.ready;
+      await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+      await Promise.all(t.getAnimations().filter(a => a instanceof CSSTransition).map(a => a.finished.catch(() => {})));
+      const title = t.getBoundingClientRect(), box = t.parentElement.getBoundingClientRect();
+      const cursor = t.parentElement.querySelector('.typed-cursor')?.getBoundingClientRect();
+      return title.height <= parseFloat(getComputedStyle(t).lineHeight) + 1 &&
+        t.scrollWidth <= t.clientWidth + 1 && title.left >= box.left - 1 && title.right <= box.right + 1 &&
+        (!cursor || (cursor.top < title.bottom && cursor.right <= box.right + 1));
+    });
+    ok(name + '：标题与光标保持一行，宽度 ' + width, single);
+  }
+};
+
+const headings = async () => {
+  const { p, x, errors } = await open();
+  await p.goto(B.url + '/');
+  await p.waitForSelector('.typed-cursor', { state: 'attached' });
+  await singleTitle(p, '首页');
+  await p.emulateMedia({ reducedMotion: 'reduce' });
+  await p.goto(B.url + '/links/');
+  await singleTitle(p, '友链');
+  await p.goto(B.url + '/404.html');
+  await singleTitle(p, '404');
+  ok('头图标题检查无脚本错误', !errors.length, errors.join());
+  await x.close();
+};
+
 // ---- 留言板：留言在上、写留言的在下，点哪张抽哪张，离开时收干净
 const board = async () => {
   const texts = ['还钱！', '福州首富', '笑死 😂说名字才能还啊', '骐宝我来了 😍', '嘿嘿', '留名留名', '太酷啦！', 'Anonymous', '2022.01.22', '2022.03.31'];
@@ -241,24 +278,7 @@ const board = async () => {
     await p.evaluate(() => document.querySelector('.pk-c').focus()); await p.keyboard.press('Enter'); await p.waitForTimeout(300); v = await look(p); ok('键盘也能点开', v.open === 0, JSON.stringify(v));
     await p.evaluate(() => { window.AwayVoyage.pinned = true; window.AwayVoyage.go('/archives/'); }); await idle(p); v = await look(p); ok('离开留言板：明信片收干净', !v.hosts, JSON.stringify(v));
     await p.evaluate(() => window.AwayVoyage.go('/board/')); await idle(p); await ready(p); v = await look(p); ok('再飞回来：还是一叠，不会叠两份', v.hosts === 1 && v.cards === 4 && v.seen && !errors.length, JSON.stringify(v) + errors.join());
-    // 页面不溢出时也可能把最后一个字或打字光标挤到第二行。
-    await p.waitForFunction(() => {
-      const t = document.getElementById('subtitle');
-      return t.title && t.textContent.trim() === t.title;
-    });
-    for (const width of [1920, 1440, 390, 320]) {
-      await p.setViewportSize({ width, height: width >= 1000 ? 1080 : 844 });
-      const single = await p.locator('#subtitle').evaluate(async t => {
-        await document.fonts.ready;
-        await Promise.all(t.getAnimations().filter(a => a instanceof CSSTransition).map(a => a.finished.catch(() => {})));
-        const title = t.getBoundingClientRect(), box = t.parentElement.getBoundingClientRect();
-        const cursor = t.parentElement.querySelector('.typed-cursor')?.getBoundingClientRect();
-        return title.height <= parseFloat(getComputedStyle(t).lineHeight) + 1 &&
-          t.scrollWidth <= t.clientWidth + 1 && title.left >= box.left - 1 && title.right <= box.right + 1 &&
-          (!cursor || (cursor.top < title.bottom && cursor.right <= box.right + 1));
-      });
-      ok('留言板：标题与光标保持一行，宽度 ' + width, single);
-    }
+    await singleTitle(p, '留言板');
     await x.close();
   })(), (async () => {
     const { p, x, errors } = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }); await p.goto(B.url + '/board/', { waitUntil: 'load' }); await ready(p); await p.evaluate(() => { document.documentElement.style.scrollBehavior = 'auto'; scrollTo(0, 200); }); await p.waitForTimeout(1800);
@@ -1109,7 +1129,7 @@ const search = async () => {
   }
 };
 
-const only = process.env.ONLY && process.env.ONLY.split(','), jobs = { compare, degrade, radio, tickets, board, frame, journey, journeyElse, planets }, heavy = { layout, guestLoading, shipFrames, skin, historySync, guestPages, signal, navigate, slow, columns, paper, living, lowland, graphics, resolution, postcards, home, compatibility, compactPages, search };
+const only = process.env.ONLY && process.env.ONLY.split(','), jobs = { compare, degrade, radio, tickets, board, frame, journey, journeyElse, planets }, heavy = { headings, layout, guestLoading, shipFrames, skin, historySync, guestPages, signal, navigate, slow, columns, paper, living, lowland, graphics, resolution, postcards, home, compatibility, compactPages, search };
 const queue = Object.keys(jobs).filter((k) => !only || only.includes(k)); await Promise.all([0, 1, 2, 3].map(async () => { while (queue.length) await jobs[queue.shift()](); })); // 同时最多四组，再多就互相拖慢、误报超时
 for (const k of Object.keys(heavy)) if (!only || only.includes(k)) await heavy[k](); // 实时渲染吃 CPU；navigate 和 slow 要量时间；paper 要连算三年多的报纸，会把这个脚本占住二十多秒，别的组等不到回应就会误报超时。都放在最后一项一项跑
 await browser.close(); A.s.close(); B.s.close(); rmSync(old, { recursive: true, force: true });

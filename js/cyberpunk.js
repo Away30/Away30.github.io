@@ -9,6 +9,37 @@
     return clean || '/';
   }
 
+  // 只量居中头图，航程、隐藏标题和 GRE 沿用各自的排版。
+  var titleObserver;
+  function fitTitle() {
+    if (titleObserver) titleObserver.disconnect();
+    var title = document.querySelector('#banner .page-header.text-center > #subtitle');
+    if (!title || !title.title || /^GRE单词/.test(title.title)) return;
+    var head = title.parentElement;
+    var probe = document.createElement('span');
+    probe.className = 'subtitle-measure';
+    probe.setAttribute('aria-hidden', 'true');
+    probe.textContent = title.title + '\u00a0'; // Typed 追加的空格
+    document.body.appendChild(probe); // 从栏目页切回来时 #banner 可能还处于隐藏状态
+    var em = probe.offsetWidth / 100;
+    probe.remove();
+    if (!em) return;
+    var lastWidth;
+    function resize() {
+      var width = head.clientWidth;
+      if (!width || width === lastWidth) return;
+      lastWidth = width;
+      // 光标是独立的 .h2。字号只设上限，短标题保持原样。
+      var room = width - 1.6 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+      head.style.setProperty('--title-limit', Math.max(16, Math.floor(room / em)) + 'px');
+    }
+    resize();
+    if (window.ResizeObserver) {
+      titleObserver = new ResizeObserver(resize);
+      titleObserver.observe(head);
+    }
+  }
+
   // 标出当前页面类型和顶栏高亮；站内跳转后由 js/voyage.js 再调用一次
   function markPage(path) {
     var body = document.body;
@@ -25,6 +56,7 @@
     }
 
     if (typeof path !== 'string') {
+      fitTitle();
       // 失效的外站头像在懒加载前换为站名首字，保留原友链和站名。
       var avatar = document.querySelector('.links a[href="https://liuhd.com/"] .link-avatar img');
       if (avatar) {
