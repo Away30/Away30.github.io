@@ -24,6 +24,16 @@
       body.classList.add('cyber-inner');
     }
 
+    if (typeof path !== 'string') {
+      // 失效的外站头像在懒加载前换为站名首字，保留原友链和站名。
+      var avatar = document.querySelector('.links a[href="https://liuhd.com/"] .link-avatar img');
+      if (avatar) {
+        var holder = avatar.parentNode;
+        holder.classList.add('link-initial');
+        holder.setAttribute('aria-hidden', 'true');
+        holder.textContent = Array.from(avatar.alt.trim())[0] || '';
+      }
+    }
     if (typeof path !== 'string' && document.querySelector('.post-content')) {
       body.classList.add('cyber-post');
     }

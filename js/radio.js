@@ -27,6 +27,8 @@
     });
     var dates = items.map(function (li) { return li.querySelector('time').getAttribute('datetime'); }), now = window.AwayDaily.today(), tonight = now < box.dataset.first ? ids[ids.length - 1] : window.AwayDaily.song(ids.map(function (id, k) { return { id: id, date: dates[k] }; }), JSON.parse(box.dataset.days), box.dataset.first, now).id; // 和日报头版放同一首
     if (dates.indexOf(now) < 0) { var next = el('span', '', '<i></i>今天'); next.setAttribute('aria-hidden', 'true'); rail.appendChild(next); }
+    list.tabIndex = 0;
+    list.setAttribute('aria-label', '歌曲与星球见闻');
     box.classList.add('ra-live'); box.appendChild(row);
     if (!V || !document.getElementById('voyage')) { still = el('img', 'ra-p'); still.alt = ''; box.appendChild(still); } // 画布用不了：放静态星球
     if (!sound) { sound = new Audio(); sound.preload = 'none'; }
@@ -59,6 +61,7 @@
       sound.pause(); sound.removeAttribute('src'); on = k; beat = 0; retried = false; lap(0);
       lines = Array.prototype.slice.call(li.querySelectorAll('.ra-w p'));
       li.insertBefore(bar, li.querySelector('.ra-w')); bar.appendChild(link); li.classList.add('ra-on'); say(0);
+      list.scrollTop = 0;
       if (how !== 'open' && window.scrollY > 0) { window.scrollTo({ top: 0, behavior: 'instant' }); }
       time.textContent = '0:00 / 0:30'; bar.classList.toggle('ra-mute', !li.dataset.preview); hint.textContent = li.dataset.preview ? '试听，飞船绕一圈正好放完' : '这首没有试听'; state();
       var b = rail.children[k]; b.classList.add('ra-on'); b.setAttribute('aria-current', 'true'); row.scrollTo({ left: b.offsetLeft - (row.clientWidth - 92) / 2, behavior: how === 'open' || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });

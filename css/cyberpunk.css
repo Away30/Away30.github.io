@@ -292,6 +292,30 @@ header {
   letter-spacing: 0.22em;
 }
 
+#banner .page-header.text-center::after {
+  margin-inline: auto;
+}
+
+#banner .page-header:has(#subtitle[title="Page not found"])::before {
+  content: "SIGNAL LOST  /  AWAY'S SPACE";
+}
+
+html:not([data-user-color-scheme='light']):has(#subtitle[title="Page not found"]) footer {
+  --cyber-dim: #a3b6bf;
+  --cyber-muted: #b6cbd3;
+  position: relative;
+  border-top: 0;
+  background: linear-gradient(rgba(5, 9, 13, .85), #05090d);
+}
+
+html:not([data-user-color-scheme='light']):has(#subtitle[title="Page not found"]) footer::before {
+  content: "";
+  position: absolute;
+  inset: -5rem 0 100%;
+  pointer-events: none;
+  background: linear-gradient(transparent, rgba(5, 9, 13, .85));
+}
+
 #banner .page-header::after {
   display: block;
   width: 11rem;
@@ -762,6 +786,16 @@ hr {
   font-family: "SFMono-Regular", "Cascadia Code", "Menlo", "PingFang SC", monospace;
 }
 
+.link-avatar.link-initial {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--cyber-cyan);
+  border-radius: 2px;
+  color: var(--cyber-cyan);
+  background: var(--cyber-cyan-soft);
+  font-size: 1.35rem;
+}
+
 .link-avatar img {
   border: 1px solid var(--cyber-cyan);
   border-radius: 2px;
@@ -792,6 +826,23 @@ hr {
   box-shadow: var(--cyber-shadow), 0 0 30px rgba(119, 245, 226, 0.12);
 }
 
+html[data-user-color-scheme='light'] #modalSearch .modal-content,
+html[data-user-color-scheme='light'] #navbar .dropdown-menu {
+  background: var(--cyber-panel-strong);
+  color: var(--cyber-ink);
+  --cyber-cyan: #076965;
+}
+
+html[data-user-color-scheme='light'] #local-search-result .search-word {
+  color: #a13f10;
+}
+
+#modalSearch .close {
+  color: var(--cyber-ink);
+  text-shadow: none;
+  opacity: 1;
+}
+
 #modalSearch .modal-header {
   border-bottom-color: var(--cyber-line-soft);
 }
@@ -808,6 +859,11 @@ hr {
   border-radius: 2px;
   color: var(--cyber-ink);
   background: rgba(119, 245, 226, 0.06);
+}
+
+#modalSearch .md-form input + label {
+  color: var(--cyber-cyan);
+  top: -1.4rem;
 }
 
 #modalSearch input:focus {
@@ -1149,8 +1205,9 @@ html.voyage-on body::before {
   display: none;
 }
 
-/* 头图背后一直是黑色星空，亮色模式下里面的字也用给深色底配的颜色 */
-html[data-user-color-scheme='light'] #banner {
+/* 星空上的头图与页脚始终使用浅色文字。 */
+html[data-user-color-scheme='light'] #banner,
+html[data-user-color-scheme='light']:is(.oh-on, .co-live, :has(.ra, .np)) footer {
   --cyber-ink: #e6f4f4;
   --cyber-muted: #91a8b2;
   --cyber-cyan: #77f5e2;
@@ -1170,6 +1227,28 @@ html[data-user-color-scheme='light'] main {
 html[data-user-color-scheme='light'] footer {
   margin-top: 0 !important;
   background: var(--cyber-bg);
+}
+
+html:is(.oh-on, .co-live, :has(.ra, .np)) footer {
+  --cyber-dim: #91a8b2;
+  --link-hover-color: var(--cyber-lime);
+  border-top-color: rgba(145, 168, 178, .15);
+}
+
+html[data-user-color-scheme='light']:has(.ra, .np) footer {
+  background: linear-gradient(transparent, rgba(4, 9, 14, .85));
+}
+
+/* 仅覆盖文章信息提示，保留其他提示的语义颜色。 */
+html:not([data-user-color-scheme='light']) .post-content .note-info {
+  color: #c5dadd;
+  background: #11242c;
+  border-left-color: #60bdb4;
+  filter: none;
+}
+
+html:not([data-user-color-scheme='light']) .post-content .note-info a {
+  color: var(--cyber-cyan);
 }
 
 /* 换栏目时只略微压暗正文。外框和内文只过渡一层，避免慢帧把文字留在全透明状态。 */

@@ -14,7 +14,7 @@ window.AwayBoard = (() => {
 
   async function request(data, signal) {
     const controller = new AbortController(), cancel = () => controller.abort();
-    const timer = setTimeout(cancel, 12000);
+    const timer = setTimeout(cancel, data ? 12000 : 4000);
     signal.addEventListener('abort', cancel, { once: true });
     try {
       const response = await fetch(ENDPOINT, {
@@ -167,7 +167,9 @@ window.AwayBoard = (() => {
   // ---------------------------------------------------------------- 一叠卡和凹槽
   // opt.write 要不要写留言的地方；nav 顶栏多高；still 不要动画；manual 自己喂每一帧（录屏、检查用）；today 指定日期
   function make(host, DATA, opt) {
-    opt = opt || {}; const write = opt.write !== false, off = new AbortController(), any = { passive: true, signal: off.signal }; // write：要不要写留言的凹槽和“回一句”
+    opt = opt || {};
+    let write = opt.write !== false;
+    const off = new AbortController(), any = { passive: true, signal: off.signal };
     const SEQ = [['moon', '月球', '38 万公里'], ['mars', '火星', '0.78 亿公里'], ['jupiter', '木星', '6.28 亿公里'], ['saturn', '土星', '12.8 亿公里'], ['uranus', '天王星', '27.2 亿公里'], ['neptune', '海王星', '43.5 亿公里'], ['pluto', '冥王星', '57.6 亿公里']];
     const HI = { moon: '222,236,243', mars: '255,176,134', jupiter: '255,205,150', saturn: '255,222,172', uranus: '176,240,232', neptune: '176,198,255', pluto: '244,226,208' };
     const LINES = { moon: 26, mars: 26, jupiter: 26, saturn: 18, uranus: 18, neptune: 26, pluto: 28 }, REST = { moon: -16, mars: 6, jupiter: 0, saturn: 0, uranus: 0, neptune: 4, pluto: 0 }, TURN = 130;
@@ -240,17 +242,23 @@ window.AwayBoard = (() => {
     const light = c => glow(c.n, u => { c.$lt.style.backgroundImage = `url(${u})`; });
     const line = q => `<span${q.wait ? ' class="pk-g"' : ''}><b>${esc(q.nick)}</b>${q.at ? `<i>${esc(q.at)}</i>` : ''}${tx(q.text)}${q.wait ? '<small>待审核</small>' : ''}</span>`;
     const rep = (d, n) => d.wait ? '<b>待审核</b>' : (d.re || []).slice(0, n).map(line).join('<br>');
+    function addReply(c) {
+      c.$in.insertAdjacentHTML('beforeend', '<button type="button" class="pk-ask">回一句</button><div class="pk-rf"><input placeholder="名字" aria-label="你的名字" data-limit="16"><input placeholder="回一句" aria-label="回一句" data-limit="60"><button type="button">寄</button></div>');
+      c.$ask = c.$in.querySelector('.pk-ask');
+      c.$rf = c.$in.querySelector('.pk-rf');
+    }
     function card(d, i) {
       const n = SEQ[i % 7], c = { d, n: n[0], o: sm(0, 1.75), ask: sm(0, 2), rot: sm(REST[n[0]], .88), tin: 1, tp: null, post: null, top: 0, cold: true };
-      c.root = el(`<div class="pk-c" tabindex="0" role="button" aria-expanded="false" style="--hi:${HI[n[0]]}"><div class="pk-in"><i class="pk-lt"></i>${PL}<div class="pk-tail"></div><div class="pk-tear"><i></i></div><i class="pk-spark"></i><i class="pk-glint"></i><p class="pk-a pk-msg">${tx(d.text)}</p><p class="pk-a pk-msg pk-one" aria-hidden="true">${tx(d.text)}</p><b class="pk-a pk-nm">${esc(d.nick)}</b><time class="pk-a pk-tm">${esc(d.date)}<em>${n[1]}<span> ${n[2]}</span></em></time><p class="pk-a pk-rp pk-r0" aria-hidden="true">${rep(d, 1)}</p><div class="pk-r1"><p class="pk-rp">${rep(d)}</p></div>${write ? '<button type="button" class="pk-ask">回一句</button><div class="pk-rf"><input placeholder="名字" aria-label="你的名字" data-limit="16"><input placeholder="回一句" aria-label="回一句" data-limit="60"><button type="button">寄</button></div>' : ''}<i class="pk-dm"></i><i class="pk-hot"></i></div></div>`);
-      for (const [k, q] of [['in', '.pk-in'], ['lt', '.pk-lt'], ['dim', '.pk-pl'], ['sun', '.pk-sun'], ['lit', '.pk-sun canvas'], ['dm', '.pk-dm'], ['hot', '.pk-hot'], ['msg', '.pk-msg'], ['one', '.pk-one'], ['nm', '.pk-nm'], ['tm', '.pk-tm'], ['em', '.pk-tm em'], ['km', '.pk-tm span'], ['r0', '.pk-r0'], ['r1', '.pk-r1'], ['tail', '.pk-tail'], ['tear', '.pk-tear'], ['spark', '.pk-spark'], ['glint', '.pk-glint'], ['ask', '.pk-ask'], ['rf', '.pk-rf']]) c['$' + k] = c.root.querySelector(q);
+      c.root = el(`<div class="pk-c" tabindex="0" role="button" aria-expanded="false" style="--hi:${HI[n[0]]}"><div class="pk-in"><i class="pk-lt"></i>${PL}<div class="pk-tail"></div><div class="pk-tear"><i></i></div><i class="pk-spark"></i><i class="pk-glint"></i><p class="pk-a pk-msg">${tx(d.text)}</p><p class="pk-a pk-msg pk-one" aria-hidden="true">${tx(d.text)}</p><b class="pk-a pk-nm">${esc(d.nick)}</b><time class="pk-a pk-tm">${esc(d.date)}<em>${n[1]}<span> ${n[2]}</span></em></time><p class="pk-a pk-rp pk-r0" aria-hidden="true">${rep(d, 1)}</p><div class="pk-r1"><p class="pk-rp">${rep(d)}</p></div><i class="pk-dm"></i><i class="pk-hot"></i></div></div>`);
+      for (const [k, q] of [['in', '.pk-in'], ['lt', '.pk-lt'], ['dim', '.pk-pl'], ['sun', '.pk-sun'], ['lit', '.pk-sun canvas'], ['dm', '.pk-dm'], ['hot', '.pk-hot'], ['msg', '.pk-msg'], ['one', '.pk-one'], ['nm', '.pk-nm'], ['tm', '.pk-tm'], ['em', '.pk-tm em'], ['km', '.pk-tm span'], ['r0', '.pk-r0'], ['r1', '.pk-r1'], ['tail', '.pk-tail'], ['tear', '.pk-tear'], ['spark', '.pk-spark'], ['glint', '.pk-glint']]) c['$' + k] = c.root.querySelector(q);
+      if (write) addReply(c);
       const m = n[2].match(/^([\d.]+)(.*)$/); c.km = +m[1]; c.kd = (m[1].split('.')[1] || '').length; c.ku = m[2]; return c;
     }
     // 写留言的凹槽。on 被指着或正在写；cut 星球刻到哪儿了（写几个字刻几条线）；rd 都填好了，可以寄
     const wr = { root: el(`<form class="pk-w" novalidate><div class="pk-bed"><canvas class="pk-pl pk-gh"></canvas>${PL}<i class="pk-cut"></i><i class="pk-lip"></i></div><textarea id="pk-say" placeholder="想说的话" aria-label="想说的话" data-limit="120"></textarea><input id="pk-name" autocomplete="nickname" placeholder="你的名字（不用登录）" aria-label="你的名字" data-limit="16"><p class="pk-to"></p><button class="pk-go" type="submit">寄出</button></form>`), press: sm(1, 5), on: sm(0, 2.3), lx: sm(.75, 2.2), cut: sm(0, 2.4), rd: sm(0, 1.6), rot: sm(0, .88), hov: false, busy: false };
     for (const [k, q] of [['gh', '.pk-gh'], ['dim', '.pk-pl:not(.pk-gh)'], ['sun', '.pk-sun'], ['lit', '.pk-sun canvas'], ['cut', '.pk-cut'], ['lip', '.pk-lip'], ['ta', 'textarea'], ['who', 'input'], ['to', '.pk-to'], ['go', '.pk-go']]) wr['$' + k] = wr.root.querySelector(q);
     const station = i => { const n = SEQ[i % 7]; wr.n = n[0]; wr.root.style.setProperty('--hi', HI[n[0]]); wr.rot = sm(REST[n[0]], .88); wr.pid = ''; globe(wr, radiusW(wr.n)); wr.$to.textContent = `下一站 ${n[1]} ${n[2]}`; };
-    host.classList.add('pk-host'); win.append(pile); rack.append(win, sky, slot); host.append(head, rack); if (write) host.append(el('<p class="pk-hd">写留言</p>'), wr.root); else host.classList.add('pk-look');
+    host.classList.add('pk-host'); win.append(pile); rack.append(win, sky, slot); host.append(head, rack); if (!write) host.classList.add('pk-look');
 
     // ---- 量尺寸：短的一行到底；长的条上截一行，抽出来换行、字小一点，再长就把卡加高 ----
     const FS = () => ph ? [18, 16, 15] : [22, 19, 17], FW = () => ph ? [18, 16] : [20, 17, 15], room = () => W - S.pad - (ph ? 116 : 186);
@@ -428,21 +436,23 @@ window.AwayBoard = (() => {
     pile.addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; const r = pile.getBoundingClientRect(); ptr.x = e.clientX - r.left; ptr.y = e.clientY - r.top; ptr.on = true; key = -1; point(); wake(); });
     pile.addEventListener('pointerleave', () => { ptr.on = false; point(); wake(); });
     pile.addEventListener('pointerdown', e => { const i = idx(e.target); if (e.pointerType === 'touch' && i >= 0) { clearTimeout(pressT); pressT = setTimeout(() => { press = i; point(); wake(); }, 70); } });
-    if (write) {
-    // 原生 maxlength 按 UTF-16 计数，单个表情可能占两位。这里和服务端一样按码点限制，等输入法选字结束再截断。
-    function limitText(e) {
-      const field = e.target, limit = Number(field.dataset.limit);
-      if (!limit || e.isComposing || field.value.length <= limit) return;
-      const chars = [...field.value];
-      if (chars.length > limit) field.value = chars.slice(0, limit).join('');
-    }
-    host.addEventListener('input', limitText, true);
-    host.addEventListener('compositionend', limitText, true);
-    wr.root.addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; wr.hov = true; wr.lx.t = cl((e.clientX - wr.root.getBoundingClientRect().left) / W, .04, .96); point(); wake(); });
-    wr.root.addEventListener('pointerleave', () => { wr.hov = false; point(); wake(); });
-    wr.root.addEventListener('pointerdown', e => { if (e.target.closest('.pk-go')) { wr.press.t = .9; wake(); } });
-    wr.root.addEventListener('mousedown', e => { if (!e.target.closest('input,textarea,button')) e.preventDefault(); }); wr.root.addEventListener('click', e => { if (!e.target.closest('input,textarea,button')) wr.$ta.focus({ preventScroll: true }); });
-    wr.$ta.addEventListener('input', typed); wr.$who.addEventListener('input', typed); for (const k of ['focusin', 'focusout']) wr.root.addEventListener(k, () => { setTimeout(() => { point(); wake(); }, 0); }); wr.root.addEventListener('submit', e => { e.preventDefault(); send(); });
+    function enableWriting() {
+      host.classList.remove('pk-look');
+      host.append(el('<p class="pk-hd">写留言</p>'), wr.root);
+      // 原生 maxlength 按 UTF-16 计数，单个表情可能占两位。这里和服务端一样按码点限制，等输入法选字结束再截断。
+      function limitText(e) {
+        const field = e.target, limit = Number(field.dataset.limit);
+        if (!limit || e.isComposing || field.value.length <= limit) return;
+        const chars = [...field.value];
+        if (chars.length > limit) field.value = chars.slice(0, limit).join('');
+      }
+      host.addEventListener('input', limitText, true);
+      host.addEventListener('compositionend', limitText, true);
+      wr.root.addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; wr.hov = true; wr.lx.t = cl((e.clientX - wr.root.getBoundingClientRect().left) / W, .04, .96); point(); wake(); });
+      wr.root.addEventListener('pointerleave', () => { wr.hov = false; point(); wake(); });
+      wr.root.addEventListener('pointerdown', e => { if (e.target.closest('.pk-go')) { wr.press.t = .9; wake(); } });
+      wr.root.addEventListener('mousedown', e => { if (!e.target.closest('input,textarea,button')) e.preventDefault(); }); wr.root.addEventListener('click', e => { if (!e.target.closest('input,textarea,button')) wr.$ta.focus({ preventScroll: true }); });
+      wr.$ta.addEventListener('input', typed); wr.$who.addEventListener('input', typed); for (const k of ['focusin', 'focusout']) wr.root.addEventListener(k, () => { setTimeout(() => { point(); wake(); }, 0); }); wr.root.addEventListener('submit', e => { e.preventDefault(); send(); });
     }
     ['pointerup', 'pointercancel'].forEach(k => addEventListener(k, () => { clearTimeout(pressT); if (wr.press.t !== 1) { wr.press.t = 1; wake(); } if (press >= 0) { const q = press; setTimeout(() => { if (press === q) { press = -1; point(); wake(); } }, k === 'pointerup' ? 180 : 0); } }, any));
     pile.addEventListener('click', e => {
@@ -464,28 +474,53 @@ window.AwayBoard = (() => {
     let rz = 0; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (host.isConnected && Math.abs(host.clientWidth - W) > 1) fit(); }, 60); }, any);
     // DATA 从早到晚。只创建最近八张的 DOM 和纹理，序号不随移除旧卡归零。
     let sequence = DATA.length;
-    S = size(); DATA.slice(-LIMIT).forEach((d, i) => { const c = card({ ...d }, i + Math.max(0, DATA.length - LIMIT)); c.root.style.zIndex = i + 1; pile.append(c.root); cards.push(c); }); open = cards.length - 1; if (open >= 0) cards[open].root.setAttribute('aria-expanded', 'true'); count(); if (write) station(sequence); fit(); if (opt.manual) warm();
+    S = size(); DATA.slice(-LIMIT).forEach((d, i) => { const c = card({ ...d }, i + Math.max(0, DATA.length - LIMIT)); c.root.style.zIndex = i + 1; pile.append(c.root); cards.push(c); }); open = cards.length - 1; if (open >= 0) cards[open].root.setAttribute('aria-expanded', 'true'); count(); if (write) { enableWriting(); station(sequence); } fit(); if (opt.manual) warm();
+    // 网络响应到达后原地补上回信和新卡，不重播入场，也不打断读者正在看的旧卡。
+    function update(rows) {
+      if (off.signal.aborted || write || !host.isConnected) return;
+      const selected = cards[open], keep = selected && (open !== cards.length - 1 || selected.root.contains(document.activeElement));
+      const start = Math.max(0, rows.length - LIMIT);
+      cards.splice(0, start).forEach(c => c.root.remove());
+      write = true;
+      cards.forEach((c, i) => {
+        c.d = rows[start + i];
+        c.$r0.innerHTML = rep(c.d, 1);
+        c.$r1.firstElementChild.innerHTML = rep(c.d);
+        addReply(c);
+      });
+      for (let i = start + cards.length; i < rows.length; i++) {
+        const c = card(rows[i], i);
+        pile.append(c.root);
+        cards.push(c);
+        c.cold = false;
+        light(c);
+      }
+      open = keep && cards.includes(selected) ? cards.indexOf(selected) : cards.length - 1;
+      cards.forEach((c, i) => {
+        c.root.style.zIndex = i + 1;
+        c.root.setAttribute('aria-expanded', String(i === open));
+      });
+      sequence = rows.length;
+      count();
+      enableWriting();
+      station(sequence);
+      fit();
+    }
     function kill() { off.abort(); cancelAnimationFrame(raf); clearTimeout(rz); clearTimeout(pressT); Object.values(art).forEach(u => URL.revokeObjectURL(u)); host.remove(); } // 换页时收干净
-    return { step, toggle, enter, show, kill, send, reply, fit, aim, point, wake, typed, cards, wr, pile, win, slot, ptr, p, a, state: () => ({ open, p: +p.x.toFixed(2), a: +a.x.toFixed(2), W, h: win.offsetHeight }) };
+    return { step, toggle, enter, show, update, kill, send, reply, fit, aim, point, wake, typed, cards, wr, pile, win, slot, ptr, p, a, state: () => ({ open, p: +p.x.toFixed(2), a: +a.x.toFixed(2), W, h: win.offsetHeight }) };
   }
 
   // at：原来的评论区。留言放在它上面
   function run(at, alive) {
     const host = document.createElement('section'), bar = document.getElementById('navbar'); host.className = 'ap-ui'; at.before(host);
     const life = new AbortController();
-    let pack;
-    alive.push(() => { life.abort(); if (pack) pack.kill(); else host.remove(); });
-    function mount(data, write) {
-      if (life.signal.aborted || !host.isConnected) return;
-      pack = make(host, data, { write, nav: bar ? bar.offsetHeight : 0, post: request });
-      pack.show();
+    // 旧卡先挂载。读取失败时保持只读，成功后同一叠卡再开放留言。
+    const pack = make(host, OLD, { write: false, nav: bar ? bar.offsetHeight : 0, post: request });
+    alive.push(() => { life.abort(); pack.kill(); });
+    if (WRITE && /^https:\/\//.test(ENDPOINT)) {
+      request(null, life.signal).then(approved).then(pack.update, () => {});
     }
-    // 样式和脚本可能在同一帧就绪。等网络时先占住位置，避免重复发起请求和挂载。
-    host.classList.add('pk-host', 'pk-look');
-    if (!WRITE || !/^https:\/\//.test(ENDPOINT)) { mount(OLD, false); return; }
-    request(null, life.signal).then(approved).then(data => {
-      host.classList.remove('pk-look'); mount(data, true);
-    }, () => mount(OLD, false));
+    pack.show();
   }
   return { run, make, old: OLD };
 })();

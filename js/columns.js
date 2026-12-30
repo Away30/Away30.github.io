@@ -433,10 +433,11 @@
 
   // ---------------------------------------------------------------- talking：一次一句，换句时字散成一个小星系，再聚成下一句
   function talking(board, alive, says) {
-    // 暂无动态时仅保留星球，不启动文字粒子画布或日期导航。
+    // 空态不启动粒子画布和日期导航。
     if (!says.length) {
-      var empty = el('section', 'co co-talking ap-ui');
-      empty.setAttribute('aria-label', 'Talking');
+      var empty = el('section', 'co co-talking co-empty ap-ui');
+      empty.appendChild(el('h1', 'co-h', 'Talking'));
+      empty.appendChild(el('p', 'co-sub', '暂无动态'));
       board.insertBefore(empty, board.firstChild);
       board.classList.add('co-board');
       root.classList.add('co-live');

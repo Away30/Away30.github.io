@@ -21,7 +21,14 @@ const old = mkdtempSync(join(tmpdir(), 'voyage-'));
 execFileSync('sh', ['-c', `git archive "$1" | tar x -C "$2"`, 'sh', BASE, old], { cwd: ROOT });
 const files = git('ls-tree', '-r', BASE, '--name-only').split('\n').filter(Boolean);
 const changed = files.filter((f) => !existsSync(join(ROOT, f)) || !readFileSync(join(ROOT, f)).equals(readFileSync(join(old, f))));
-ok('原站文件只改了样式、导航、评论与搜索脚本，和“关于”的介绍、头像', changed.every((f) => ['css/cyberpunk.css', 'js/cyberpunk.js', 'js/local-search.js', 'js/utils.js', 'about/index.html', 'img/avatar.png'].includes(f)), changed.join(', '));
+// 只允许精确替换一次 KaTeX URL，文章中的其他字节仍须与基准一致。
+const mathFile = '2022/06/08/野马优化器算法/index.html';
+const mathSource = readFileSync(join(old, mathFile), 'utf8');
+const mathCSS = '/css/katex-0.15.2/katex.min.css';
+const expectedMath = mathSource.replace('https://lib.baomitu.com/KaTeX/0.15.2/katex.min.css', mathCSS);
+ok('公式文章仅替换 KaTeX 样式地址', expectedMath.includes(mathCSS) &&
+  readFileSync(join(ROOT, mathFile)).equals(Buffer.from(expectedMath)));
+ok('原站文件仅有已批准的样式、脚本、关于页、头像与公式链接改动', changed.every((f) => f === mathFile || ['css/cyberpunk.css', 'js/cyberpunk.js', 'js/local-search.js', 'js/utils.js', 'about/index.html', 'img/avatar.png'].includes(f)), changed.join(', '));
 
 const TYPE = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', json: 'application/json', webp: 'image/webp', avif: 'image/avif', bin: 'application/octet-stream', jpg: 'image/jpeg', png: 'image/png', gif: 'image/gif', xml: 'application/xml', webm: 'video/webm', mp4: 'video/mp4' };
 const serve = (dir) => new Promise((done) => {
@@ -137,7 +144,9 @@ const snap = () => {
   const q = (s, r = document) => [...r.querySelectorAll(s)], m = document.querySelector('main'), c = m.cloneNode(true), b = document.querySelector('#banner').cloneNode(true), t = (e) => e.textContent.replace(/\s+/g, ''); // 栏目换装会把段落拆成一行一行，空白不参与比较
   q('.ap-ticket', c).forEach((e) => e.append(e.querySelector('.ap-stamp'))); // “观于……”印在副券上，比较前放回那部电影的末尾
   q('script,#comments,.copy-btn,.ap-ui', c).forEach((e) => e.remove()); q('.typed-cursor,.voyage-log,#subtitle', b).forEach((e) => e.remove());
-  return { 标题: document.title + document.querySelector('#subtitle').title, 正文: t(c), 标题区: t(b), 链接: q('a[href]', c).map((a) => a.getAttribute('href')).join(), 图片: q('img:not(.ap-film)', m).map((i) => i.getAttribute('src')).join(), 头部高度: document.querySelector('header').style.height, 元信息: q('meta[name=description],meta[property^="og:"],meta[property^="article:"]').map((e) => e.outerHTML).join(), 目录: q('.tocbot-link').length, 锚点: q('.anchorjs-link').length, 灯箱: q('main .fancybox').length, 复制按钮: q('.copy-btn').length, 顶栏高亮: q('.cyber-active').map(t).join(), 评论区: q('#comments').length };
+  // 仅将已失效的那一张头像与对应的首字装饰排除在原站正文对照之外。
+  q('.links a[href="https://liuhd.com/"] .link-initial', c).forEach(e => e.remove());
+  return { 标题: document.title + document.querySelector('#subtitle').title, 正文: t(c), 标题区: t(b), 链接: q('a[href]', c).map((a) => a.getAttribute('href')).join(), 图片: q('img:not(.ap-film)', m).filter(i => !i.matches('.links a[href="https://liuhd.com/"] .link-avatar img')).map((i) => i.getAttribute('src')).join(), 头部高度: document.querySelector('header').style.height, 元信息: q('meta[name=description],meta[property^="og:"],meta[property^="article:"]').map((e) => e.outerHTML).join(), 目录: q('.tocbot-link').length, 锚点: q('.anchorjs-link').length, 灯箱: q('main .fancybox').length, 复制按钮: q('.copy-btn').length, 顶栏高亮: q('.cyber-active').map(t).join(), 评论区: q('#comments').length };
 };
 const pages = files.filter((f) => /index\.html$/.test(f)).map((f) => encodeURI('/' + f.replace(/index\.html$/, '')));
 const compare = async () => { const diff = (await Promise.all([0, 1, 2].map(async (k) => {
@@ -342,7 +351,15 @@ const planets = async () => {
   await p.goBack(); await p.waitForSelector('.np'); await p.waitForTimeout(200); await idle(p); await p.goBack(); await p.waitForSelector('.ra-live'); await p.waitForTimeout(200); await idle(p); ok('电台：后退回到刚才那首', await at(p) === want(other.id), await at(p));
   ok('电台、日报：没有整页刷新、没有报错', await p.evaluate(() => window.stay === 1) && !errors.length, errors.join()); await x.close();
   // 直接打开每一首：不被浏览器滚下去、不横向溢出，文字不压到底下那排星球
-  const bads = (await Promise.all([[1440, 900], [1280, 720], [1024, 768], [390, 844]].map(async ([w, h]) => { const v = await open({ viewport: { width: w, height: h }, reducedMotion: w === 1280 ? 'reduce' : 'no-preference' }), out = []; for (const s of songs) { await v.p.goto('about:blank'); await v.p.goto(`${B.url}/radio/#${s.id}`, { waitUntil: 'load' }); await v.p.waitForSelector('.ra-live'); await v.p.waitForTimeout(700); /* 浏览器会在加载完以后才按地址滚页面，要等一下 */ const r = await v.p.evaluate(() => { const li = document.querySelector('.ra-live li.ra-on'), b = li.getBoundingClientRect(); return [li.querySelector('h2').textContent, window.scrollY, document.documentElement.scrollWidth - window.innerWidth, Math.min(0, Math.round(document.querySelector('.ra-s').getBoundingClientRect().top - b.bottom))]; }); if (r[0] !== s.title || r[1] || r[2] > 0 || r[3]) out.push(`${w} ${s.id} ${r.join()}`); } await v.p.goto(B.url + '/daily/', { waitUntil: 'load' }); await v.p.waitForTimeout(500); const n = await v.p.evaluate(() => [window.scrollY, document.documentElement.scrollWidth - window.innerWidth, ...['.np', '.np h1'].map((q) => Math.round(document.querySelector(q).getBoundingClientRect().top - document.querySelector('#navbar').getBoundingClientRect().bottom))]); /* 大图要接着顶栏，不露缝；报头不能被顶栏压住 */ if (n[0] || n[1] > 0 || n[2] > 0 || n[2] < -4 || n[3] < 12 || n[3] > 60) out.push(`${w} 日报 ${n.join()}`); if (v.errors.length) out.push(v.errors.join()); await v.x.close(); return out; }))).flat(); ok(`电台、日报：${songs.length} 首歌和报纸在四种屏幕上直接打开都正常`, !bads.length, bads.join('\n      '));
+  const bads = (await Promise.all([[1440, 900], [1280, 720], [1024, 768], [390, 844]].map(async ([w, h]) => { const v = await open({ viewport: { width: w, height: h }, reducedMotion: w === 1280 ? 'reduce' : 'no-preference' }), out = []; for (const s of songs) { await v.p.goto('about:blank'); await v.p.goto(`${B.url}/radio/#${s.id}`, { waitUntil: 'load' }); await v.p.waitForSelector('.ra-live'); await v.p.waitForTimeout(700); /* 浏览器会在加载完以后才按地址滚页面，要等一下 */ const r = await v.p.evaluate(() => { const li = document.querySelector('.ra-live li.ra-on'), list = li.parentNode;
+      const rail = document.querySelector('.ra-s').getBoundingClientRect();
+      const clipped = list.getBoundingClientRect().bottom > rail.top + 1;
+      const offscreen = innerWidth >= 960 && rail.bottom > innerHeight + 1;
+      const start = list.scrollTop;
+      list.scrollTop = list.scrollHeight;
+      const unreadable = li.getBoundingClientRect().bottom > list.getBoundingClientRect().bottom + 1;
+      list.scrollTop = start;
+      return [li.querySelector('h2').textContent, window.scrollY, document.documentElement.scrollWidth - window.innerWidth, clipped || offscreen || unreadable || start]; }); if (r[0] !== s.title || r[1] || r[2] > 0 || r[3]) out.push(`${w} ${s.id} ${r.join()}`); } await v.p.goto(B.url + '/daily/', { waitUntil: 'load' }); await v.p.waitForTimeout(500); const n = await v.p.evaluate(() => [window.scrollY, document.documentElement.scrollWidth - window.innerWidth, ...['.np', '.np h1'].map((q) => Math.round(document.querySelector(q).getBoundingClientRect().top - document.querySelector('#navbar').getBoundingClientRect().bottom))]); /* 大图要接着顶栏，不露缝；报头不能被顶栏压住 */ if (n[0] || n[1] > 0 || n[2] > 0 || n[2] < -4 || n[3] < 12 || n[3] > 60) out.push(`${w} 日报 ${n.join()}`); if (v.errors.length) out.push(v.errors.join()); await v.x.close(); return out; }))).flat(); ok(`电台、日报：${songs.length} 首歌和报纸在四种屏幕上直接打开都正常`, !bads.length, bads.join('\n      '));
   // 试听取不到、本来就没有试听、没有脚本、没有画布
   const f = await open({ reducedMotion: 'reduce' }); await f.x.route('**/*.m4a', (r) => r.abort()); await f.x.route('**/lookup?*', (r) => r.abort()); await f.p.goto(`${B.url}/radio/#${other.id}`, { waitUntil: 'load' }); await f.p.waitForSelector('.ra-live'); await f.p.click('.ra-c > button'); await f.p.waitForTimeout(600); ok('电台：试听取不到时说一声，链接还在', /没有加载出来/.test(await f.p.textContent('.ra-c small')) && await f.p.locator('.ra-c .ra-l a').count() > 0 && !f.errors.length, JSON.stringify([await f.p.textContent('.ra-c'), f.errors]));
   if (mute) { await f.p.goto('about:blank'); await f.p.goto(`${B.url}/radio/#${mute.id}`, { waitUntil: 'load' }); await f.p.waitForSelector('.ra-live'); ok('电台：没有试听的歌不放播放键', !(await f.p.locator('.ra-c > button').isVisible()) && await f.p.locator('.ra-c .ra-l a').first().isVisible()); } await f.x.close();
@@ -360,6 +377,11 @@ const REF = [['2026-12-25', 22, '月亮', 41.4, 89.1], ['2026-12-25', 22, '木�
 const paper = async () => {
   for (const f of ['js/sky.js', 'js/daily.js']) (0, eval)(readFileSync(join(ROOT, f), 'utf8')); const { issue, html, song } = globalThis.AwayDaily, add = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
   const D = JSON.parse(/<script type="application\/json" class="np-data">(.*?)<\/script>/s.exec(readFileSync(join(ROOT, 'daily/index.html'), 'utf8'))[1]), src = (f) => JSON.parse(readFileSync(join(ROOT, 'scripts/radio', f), 'utf8')), S = src('songs.json'), J = src('daily.json');
+  const report = day => html(D, day, day, 8);
+  ok('日报：抵达前一天、当天、次日切换到下一站',
+    report('2027-02-14').includes('1 天后到天王星') &&
+    report('2027-02-15').includes('今天到天王星') &&
+    report('2027-02-16').includes('天后到海王星'));
   ok('日报：页面里的资料和 scripts/radio 一致（改完资料要跑 build.py）', JSON.stringify([D.issues, D.tales, D.almanac, D.history, D.stars, D.lines]) === JSON.stringify([J.issues, J.tales, J.almanac, src('history.json'), src('stars.json').stars, src('stars.json').lines]) && S.every((s) => D.songs.some((d) => d.id === s.id && d.note === s.note && JSON.stringify(d.lyrics) === JSON.stringify(s.lyrics))) && D.songs.length === S.length);
   const run = Array.from({ length: 1200 }, (_, i) => add(D.first, i)).map((d) => issue(D, d)), near = run.filter((r, i) => i && run.slice(Math.max(0, i - 10), i).some((q) => q.song.id === r.song.id && q.day !== r.song.date)) /* 新歌本来就连放两天 */.map((r) => r.day), blank = run.filter((r) => /undefined|NaN|null/.test(html(D, r.day, r.day)) || (r.tale ? r.tale.song !== r.song.id : D.tales.some((t) => t.song === r.song.id))).map((r) => r.day);
   ok('日报：往后三年多每天都排得出来，老歌十天内不重复', !near.length && !blank.length && new Set(run.map((r) => r.song.id)).size === S.length, [...near, ...blank].slice(0, 5).join('、'));
@@ -472,7 +494,144 @@ const living = async () => {
   const v = await w.p.evaluate(() => { const c = document.querySelector('canvas'), d = c.getContext('2d').getImageData(c.width * .55, c.height * .1, c.width * .4, c.height * .5).data; let a = 0; for (let i = 0; i < d.length; i += 4) a += d[i] + d[i + 1] + d[i + 2]; return [window.AwayVoyage.state().here, window.AwayVoyage.state().live.length, a / d.length * 4 / 3]; });
   ok('没有后台线程时用静态图，照样能飞', v[0] === 'jupiter' && !v[1] && v[2] > 22 && !w.errors.length, JSON.stringify(v) + w.errors.join()); await w.x.close();
 };
-// ---- 标签、归档、分类、talking、关于：重新排过的五页（js/columns.js）
+// ---- 模拟留言接口等待、返回与超时，避免访问线上数据
+const guestLoading = async () => {
+  const { p, x, errors } = await open({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 } });
+  let release, hits = 0;
+  const ready = new Promise(resolve => { release = resolve; });
+  await p.route('**.workers.dev/board', async route => {
+    if (route.request().method() !== 'GET') return route.abort();
+    hits++;
+    await ready;
+    await route.fulfill({ headers: { 'Access-Control-Allow-Origin': B.url }, json: {
+      messages: [{ id: 'sample', nick: '甲', text: '测试卡片', date: '2026.12.30' }],
+      replies: [{ parent: 'old-2', nick: '乙', text: '测试回信' }]
+    }});
+  });
+  await p.goto(B.url + '/board/', { waitUntil: 'domcontentloaded' });
+  const cards = p.locator('.pk-c');
+  await cards.first().waitFor({ timeout: 8000 });
+  ok('留言接口等待期间旧卡可读、无写入区', await cards.count() === 4 && !await p.locator('.pk-w,.pk-ask').count());
+  const second = await cards.nth(1).elementHandle();
+  await second.evaluate(el => { el.focus(); el.click(); });
+  release();
+  await p.waitForSelector('.pk-w', { timeout: 8000 });
+  ok('一次 GET 后原地合并已通过的留言和回信，保留展开卡和焦点',
+    hits === 1 && await cards.count() === 5 && await cards.last().textContent().then(t => t.includes('测试卡片')) &&
+    await second.evaluate(el => el === document.activeElement && el.getAttribute('aria-expanded') === 'true' && el.textContent.includes('测试回信')));
+  await p.route('**.workers.dev/board', () => {});
+  const stopped = p.waitForEvent('requestfailed', {
+    predicate: r => r.url().endsWith('/board') && r.method() === 'GET', timeout: 9000
+  });
+  await p.reload({ waitUntil: 'domcontentloaded' });
+  await cards.first().waitFor();
+  await stopped;
+  ok('读取超时主动取消 GET，仍可阅读旧留言，拒绝写入', await cards.count() === 4 &&
+    !await p.locator('.pk-w,.pk-ask').count() && !errors.length, errors.join());
+  await x.close();
+};
+
+const layout = async () => {
+  const { p, x, errors } = await open({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await p.addInitScript(() => localStorage.setItem('Fluid_Color_Scheme', 'light'));
+  await p.goto(B.url + '/');
+  await p.keyboard.press('Control+/');
+  await p.fill('#local-search-input', '电影');
+  await p.waitForSelector('.search-list-title');
+  const searchColors = await p.evaluate(() => {
+    const styles = selector => getComputedStyle(document.querySelector(selector));
+    const menu = document.createElement('div');
+    menu.className = 'dropdown-menu';
+    document.querySelector('#navbar').append(menu);
+    const light = styles('#navbar .dropdown-menu').backgroundColor === 'rgb(248, 253, 252)';
+    menu.remove();
+    return light && styles('#modalSearch .modal-content').backgroundColor === 'rgb(248, 253, 252)' &&
+      ['#local-search-input', '#modalSearch .close', '#modalSearch .modal-title', '.search-list-title', '.search-list-content']
+        .every(s => styles(s).color.match(/\d+/g).slice(0, 3).every(n => +n < 130) && styles(s).opacity === '1');
+  });
+  ok('亮色搜索、标题、摘要、关闭按钮与下拉菜单可读', searchColors);
+  await p.goto(B.url + '/404.html');
+  ok('404 装饰与标题居中，标记为丢失信号', await p.evaluate(() => {
+    const h = document.querySelector('#banner .page-header'), after = getComputedStyle(h, '::after');
+    return getComputedStyle(h, '::before').content.includes('SIGNAL LOST') &&
+      Math.abs(parseFloat(after.marginLeft) * 2 + parseFloat(after.width) - h.clientWidth) < 2;
+  }));
+  await p.goto(B.url + '/links/');
+  await p.waitForSelector('.link-initial');
+  ok('友链头像用站名首字', await p.locator('.link-initial').textContent() === '浅');
+  const url = '/' + mathFile.replace(/index\.html$/, '');
+  const failures = [];
+  p.on('console', msg => { if (/OTS parsing error|Failed to decode downloaded font/.test(msg.text())) failures.push(msg.text()); });
+  for (const direct of [false, true]) {
+    if (direct) await p.goto(B.url + url);
+    else await p.evaluate(u => AwayVoyage.go(u), url);
+    await p.waitForSelector('main .katex');
+    const loaded = await p.evaluate(async css => {
+      const fonts = [...document.fonts].filter(f => f.family.startsWith('KaTeX_'));
+      await Promise.all(fonts.map(f => f.load()));
+      return [...document.styleSheets].filter(sheet => sheet.href === new URL(css, location.href).href).length === 1 &&
+        ['Main', 'Size1', 'Size2', 'Size3', 'Size4'].every(n => fonts.some(f => f.family === 'KaTeX_' + n && f.status === 'loaded'));
+    }, mathCSS);
+    ok((direct ? '直达' : '站内切换') + '公式页加载本地 KaTeX 字体', loaded && !failures.length, failures.join());
+  }
+  ok('无页面脚本错误', !errors.length, errors.join());
+  await x.close();
+};
+
+const skin = async () => {
+  const { p, x, errors } = await open({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await p.addInitScript(() => localStorage.setItem('Fluid_Color_Scheme', 'light'));
+  for (const [path, ready] of [
+    ['/', '.oh-on'], ['/archives/', '.co-archive'], ['/categories/', '.co-category'], ['/tags/', '.co-tags'],
+    ['/talking/', '.co-talking'], ['/about/', '.co-about'], ['/radio/', '.ra-live'], ['/daily/', '.np-pick']
+  ]) {
+    await p.goto(B.url + path);
+    await p.waitForSelector(ready);
+    await p.locator('footer').evaluate(el => Promise.all(el.getAnimations({ subtree: true })
+      .filter(a => a instanceof CSSTransition).map(a => a.finished.catch(() => {}))));
+    const colors = await p.evaluate(() => {
+      const style = selector => getComputedStyle(document.querySelector(selector));
+      return [document.documentElement.dataset.userColorScheme, style('footer').backgroundColor,
+        style('footer').color, style('footer a').color, style('footer .statistics').color];
+    });
+    ok(path + ' 亮色主题的深空页脚文字、链接和统计可读',
+      colors.join('|') === 'light|rgba(0, 0, 0, 0)|rgb(145, 168, 178)|rgb(119, 245, 226)|rgb(145, 168, 178)', colors.join('|'));
+  }
+  await p.goto(B.url + '/2022/03/21/歌词集（持续更新）/');
+  const note = p.locator('.post-content .note-info').first();
+  await note.waitFor();
+  await p.evaluate(() => { document.documentElement.dataset.userColorScheme = 'dark'; });
+  await note.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished.catch(() => {}))));
+  ok('深色主题的文章更新提示采用暗底亮字', await note.evaluate(el => {
+    const s = getComputedStyle(el);
+    return s.backgroundColor === 'rgb(17, 36, 44)' && s.color === 'rgb(197, 218, 221)' && s.filter === 'none';
+  }));
+  ok('颜色切换无脚本错误', !errors.length, errors.join());
+  await x.close();
+};
+
+const historySync = async () => {
+  const { p, x, errors } = await open({ reducedMotion: 'reduce' });
+  await p.goto(B.url + '/tags/');
+  await p.waitForSelector('.co-tag');
+  const tags = await p.locator('.co-tags').elementHandle();
+  // 不悬停，避免预取掩盖重复请求。切标签用 replaceState，页内锚点用浏览器原生历史。
+  await p.locator('.co-foot > *', { hasText: 'python' }).first().evaluate(a => a.click());
+  await p.waitForFunction(() => location.pathname === '/tags/python/');
+  const requests = [];
+  p.on('request', r => { if (new URL(r.url()).pathname === '/tags/python/') requests.push(r.url()); });
+  await p.evaluate(() => { location.hash = 'board'; });
+  await p.waitForFunction(() => location.hash === '#board');
+  await p.goBack();
+  await p.waitForFunction(() => !location.hash);
+  await idle(p);
+  ok('标签：replaceState 后跳锚点并后退不重新请求或替换栏目',
+    !requests.length && !errors.length && await tags.evaluate(el => el.isConnected && location.pathname === '/tags/python/'),
+    requests.concat(errors).join());
+  await x.close();
+};
+
+// ---- 标签、归档、分类、talking、关于（js/columns.js）
 const columns = async () => {
   const xml = readFileSync(join(ROOT, 'local-search.xml'), 'utf8'), urls = [...xml.matchAll(/<url>(\/\d{4}\/[^<]+)<\/url>/g)].map((m) => m[1]), tagged = new Set([...xml.matchAll(/<tag>\s*(.*?)\s*<\/tag>/g)].map((m) => m[1])), says = JSON.parse(readFileSync(join(ROOT, 'data/talking.json'), 'utf8'));
   const { p, x, errors } = await open(), ready = (k) => p.waitForSelector(`.co-${k}`, { timeout: 9000 }), to = async (h) => { await p.click(`#navbar .nav-link[href="${h}"]`); await p.waitForTimeout(150); await idle(p); }, foot = (t) => p.locator('.co-foot > *', { hasText: t }).first().click(), path = () => p.evaluate(() => decodeURIComponent(window.location.pathname)), head = () => p.locator('.co-h').innerText();
@@ -495,7 +654,9 @@ const columns = async () => {
   await to('/categories/'); await ready('category'); await checkScroll(); await p.waitForTimeout(1500); const c = await seen('.co-item'); ok('分类：每篇文章都在轨道上', c.length === urls.length, c.join()); await foot('随笔'); await p.waitForTimeout(3200); const c1 = await seen('.co-item'); ok('分类：点一个，只剩这一类', await head() === '随笔' && c1.length === 3 && await path() === '/categories/随笔/', `${await head()} ${c1}`);
   await to('/talking/'); await ready('talking');
   if (!says.length) {
-    ok('talking：空模板保留星球，不显示短句和日期', await p.evaluate(() =>
+    ok('talking：空模板显示标题和提示，保留星球，不显示短句和日期', await p.evaluate(() =>
+      document.querySelector('.co-talking h1')?.innerText === 'Talking' &&
+      document.querySelector('.co-talking .co-sub')?.innerText === '暂无动态' &&
       window.AwayVoyage.at() === 'uranus' && !document.querySelector('.co-talking .co-say, .co-talking .co-foot, .co-talking canvas')));
   } else {
     const say = () => p.locator('.co-say').innerText().then(v => v.replace(/\s/g, ''));
@@ -929,7 +1090,7 @@ const search = async () => {
   }
 };
 
-const only = process.env.ONLY && process.env.ONLY.split(','), jobs = { compare, degrade, radio, tickets, board, frame, journey, journeyElse, planets }, heavy = { shipFrames, guestPages, signal, navigate, slow, columns, paper, living, lowland, graphics, resolution, postcards, home, compatibility, compactPages, search };
+const only = process.env.ONLY && process.env.ONLY.split(','), jobs = { compare, degrade, radio, tickets, board, frame, journey, journeyElse, planets }, heavy = { layout, guestLoading, shipFrames, skin, historySync, guestPages, signal, navigate, slow, columns, paper, living, lowland, graphics, resolution, postcards, home, compatibility, compactPages, search };
 const queue = Object.keys(jobs).filter((k) => !only || only.includes(k)); await Promise.all([0, 1, 2, 3].map(async () => { while (queue.length) await jobs[queue.shift()](); })); // 同时最多四组，再多就互相拖慢、误报超时
 for (const k of Object.keys(heavy)) if (!only || only.includes(k)) await heavy[k](); // 实时渲染吃 CPU；navigate 和 slow 要量时间；paper 要连算三年多的报纸，会把这个脚本占住二十多秒，别的组等不到回应就会误报超时。都放在最后一项一项跑
 await browser.close(); A.s.close(); B.s.close(); rmSync(old, { recursive: true, force: true });

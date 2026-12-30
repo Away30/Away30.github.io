@@ -1,0 +1,78 @@
+<?xml version='1.0' encoding='utf-8'?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Away的博客</title>
+  <id>https://away30.github.io/</id>
+  <link rel="self" href="https://away30.github.io/atom.xml" />
+  <link rel="alternate" href="https://away30.github.io/" />
+  <updated>2026-09-14T01:11:48.990Z</updated>
+  <entry>
+    <title>电影票根博物馆</title>
+    <id>https://away30.github.io/2023/01/23/%E7%94%B5%E5%BD%B1%E7%A5%A8%E6%A0%B9%E5%8D%9A%E7%89%A9%E9%A6%86/</id>
+    <link rel="alternate" href="https://away30.github.io/2023/01/23/%E7%94%B5%E5%BD%B1%E7%A5%A8%E6%A0%B9%E5%8D%9A%E7%89%A9%E9%A6%86/" />
+    <author>
+      <name>Away</name>
+    </author>
+    <published>2023-01-23T15:11:17.000Z</published>
+    <updated>2026-09-14T01:11:48.990Z</updated>
+  </entry>
+  <entry>
+    <title>歌词集（持续更新）</title>
+    <id>https://away30.github.io/2022/03/21/%E6%AD%8C%E8%AF%8D%E9%9B%86%EF%BC%88%E6%8C%81%E7%BB%AD%E6%9B%B4%E6%96%B0%EF%BC%89/</id>
+    <link rel="alternate" href="https://away30.github.io/2022/03/21/%E6%AD%8C%E8%AF%8D%E9%9B%86%EF%BC%88%E6%8C%81%E7%BB%AD%E6%9B%B4%E6%96%B0%EF%BC%89/" />
+    <author>
+      <name>Away</name>
+    </author>
+    <published>2022-03-21T15:29:28.000Z</published>
+    <updated>2026-09-13T18:03:50.218Z</updated>
+  </entry>
+  <entry>
+    <title>GRE单词（更新）</title>
+    <id>https://away30.github.io/2022/10/19/GRE%E5%8D%95%E8%AF%8D/</id>
+    <link rel="alternate" href="https://away30.github.io/2022/10/19/GRE%E5%8D%95%E8%AF%8D/" />
+    <author>
+      <name>Away</name>
+    </author>
+    <published>2022-10-18T17:25:28.000Z</published>
+    <updated>2023-05-16T16:24:06.000Z</updated>
+  </entry>
+  <entry>
+    <title>野马优化器算法</title>
+    <id>https://away30.github.io/2022/06/08/%E9%87%8E%E9%A9%AC%E4%BC%98%E5%8C%96%E5%99%A8%E7%AE%97%E6%B3%95/</id>
+    <link rel="alternate" href="https://away30.github.io/2022/06/08/%E9%87%8E%E9%A9%AC%E4%BC%98%E5%8C%96%E5%99%A8%E7%AE%97%E6%B3%95/" />
+    <author>
+      <name>Away</name>
+    </author>
+    <published>2022-06-07T17:54:23.000Z</published>
+    <updated>2022-11-05T12:01:58.000Z</updated>
+  </entry>
+  <entry>
+    <title>正则表达式和re库</title>
+    <id>https://away30.github.io/2022/01/31/%E6%AD%A3%E5%88%99%E8%A1%A8%E8%BE%BE%E5%BC%8F/</id>
+    <link rel="alternate" href="https://away30.github.io/2022/01/31/%E6%AD%A3%E5%88%99%E8%A1%A8%E8%BE%BE%E5%BC%8F/" />
+    <author>
+      <name>Away</name>
+    </author>
+    <published>2022-01-31T07:54:17.000Z</published>
+    <updated>2022-10-19T13:44:14.000Z</updated>
+  </entry>
+  <entry>
+    <title>bs4解析和xpath解析</title>
+    <id>https://away30.github.io/2022/02/12/python%E7%88%AC%E8%99%AB%E4%B9%8Bbs4%E8%A7%A3%E6%9E%90%E5%92%8Cxpath%E8%A7%A3%E6%9E%90/</id>
+    <link rel="alternate" href="https://away30.github.io/2022/02/12/python%E7%88%AC%E8%99%AB%E4%B9%8Bbs4%E8%A7%A3%E6%9E%90%E5%92%8Cxpath%E8%A7%A3%E6%9E%90/" />
+    <author>
+      <name>Away</name>
+    </author>
+    <published>2022-02-12T07:50:17.000Z</published>
+    <updated>2022-10-19T13:17:30.000Z</updated>
+  </entry>
+  <entry>
+    <title>写在开始</title>
+    <id>https://away30.github.io/2022/01/21/hello-world/</id>
+    <link rel="alternate" href="https://away30.github.io/2022/01/21/hello-world/" />
+    <author>
+      <name>Away</name>
+    </author>
+    <published>2022-01-21T11:29:28.000Z</published>
+    <updated>2022-10-19T13:17:26.000Z</updated>
+  </entry>
+</feed>

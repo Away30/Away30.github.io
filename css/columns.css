@@ -63,6 +63,12 @@ html.co-tied.voyage-on body::after {
 /* talking */
 .co .co-say { position: absolute; left: var(--x); margin: 0; color: #fff; font-family: AwaySong, "Songti SC", "Noto Serif SC", "Source Han Serif SC", serif; font-weight: 700; white-space: nowrap; } .co-say span { display: block; }
 .co-talking { touch-action: pan-y; }
+.co-empty { padding: clamp(92px, 12vh, 160px) 0 0 max(7vw, (100vw - 1200px) / 2); }
+.co-empty .co-h { position: static; font-size: clamp(40px, 4vw, 70px); }
+.co-empty .co-sub { position: static; margin: 8px 0 0 2px; font-size: clamp(16px, 1.15vw, 20px); }
+@media (orientation: portrait) {
+  .co-empty { padding-top: 61vh; padding-top: 61svh; }
+}
 
 /* 关于 */
 .co-who { position: absolute; left: var(--x); font-family: AwayJost, AwayAbout, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei UI Light", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; } .co-who h1 { margin: 0 0 calc(20px * var(--k)); color: #fff; font-size: calc(84px * var(--f)); font-weight: 300; line-height: 1.25; letter-spacing: .02em; } .co-who p { margin: 0; color: #f2f6ff; font-size: calc(24px * var(--f)); line-height: calc(60px * var(--k)); }

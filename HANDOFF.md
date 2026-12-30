@@ -28,7 +28,7 @@ python3 -m http.server 8000
 npm i --no-save playwright && npx playwright install chromium && node scripts/voyage/check.mjs
 ```
 
-完整检查有 22 组，覆盖原站 HTML 逐字节对照、38 页正文核对、导航、降级、页面交互、显卡和后台线程。单测首页、缓存兼容、画质、明信片、短屏布局与搜索可用 `ONLY=home,compatibility,resolution,postcards,compactPages,search node scripts/voyage/check.mjs`。音频测试用静音，留言测试不连接真实服务。
+完整检查覆盖原站 HTML 逐字节对照（公式页仅允许第 22 节的链接替换）、38 页正文核对、导航、降级、页面交互、显卡和后台线程。单测首页、缓存兼容、画质、明信片、短屏布局与搜索可用 `ONLY=home,compatibility,resolution,postcards,compactPages,search node scripts/voyage/check.mjs`。音频测试用静音，留言测试不连接真实服务。
 
 ## 2. 技术架构
 
@@ -183,7 +183,7 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 
 ### 未完成
 - [ ] 留言板已用 workers.dev 完成公网联调，待国内直连和真机验收（第 16 节）
-- [ ] talking 页待博主提供正式内容。空数组保留星球和评论，不再借用歌词集的感想。
+- [ ] talking 页待博主提供正式内容。空数组保留星球、标题和「暂无动态」，不加载评论框。
 - [ ] 博主发歌能不能直接推 `main`（每首都要点头，还是发了就上）：等博主定
 - [ ] 国内网络下苹果试听能不能顺畅播放，要博主用手机试
 - [ ] 真机检查（iPhone、安卓、Windows 独显和核显），按结果调画质档
@@ -241,7 +241,7 @@ npm i --no-save playwright && npx playwright install chromium && node scripts/vo
 ## 8. 协作约定
 
 - 改背景和动画：只动 `js/voyage.js`、`js/globe.js`（由 `scripts/voyage/live/` 生成）、`img/voyage/`、`css/cyberpunk.css` 末尾那一段。
-- 不改文章和栏目页的 HTML。如果以后用 Hexo 重新生成，`css/cyberpunk.css` 和 `js/cyberpunk.js` 也要同步到 Hexo 源文件里，否则会被覆盖；`voyage/index.html` 放到 `source/voyage/index.html`，并在 `_config.yml` 的 `skip_render` 里加上 `voyage/index.html`。
+- 保留文章和栏目页的原始 HTML。已确认的例外为关于页介绍和第 22 节的一处 KaTeX 链接。如果以后用 Hexo 重新生成，`css/cyberpunk.css` 和 `js/cyberpunk.js` 也要同步到 Hexo 源文件里，否则会被覆盖；`voyage/index.html` 放到 `source/voyage/index.html`，并在 `_config.yml` 的 `skip_render` 里加上 `voyage/index.html`。
 - **友链**：博主 2026-12-24 决定撤下，顶栏那一格由 `js/cyberpunk.js` 的 `addVoyage()` 换成“电台”“日报”“航程”三格。`links/index.html` 没删，旧地址 `/links/` 照样打得开；要恢复，去掉 `addVoyage()` 和 `css/cyberpunk.css` 里藏它的那条规则。
 - 推送前跑一遍 `scripts/voyage/check.mjs`。
 - 本文件会随网站一起公开，不要写密钥、账号或个人信息。
@@ -260,7 +260,7 @@ agy 看完全站后提了一份建议，云端这边逐条对照了代码。这�
 | ~~GRE 单词~~ | **博主 2026-12-23 定：不改**，保持原样 | — |
 | 分类页、标签页 | 已重新排版，见第 15 节 | 不用 |
 | 文章页 | 7 篇文章都加评论框，沿用 Utterances | 不用 |
-| 订阅和收录 | 新增 `atom.xml`、`sitemap.xml`、`robots.txt` | 不用 |
+| 订阅和收录 | 已生成 `atom.xml`、`sitemap.xml`、`robots.txt`，更新方法见第 22 节 | 不用 |
 
 做法：单独新增一个脚本和一份样式，由 `js/cyberpunk.js` 加载，换页后重新执行。HTML 不改，原文一个字不动；脚本没加载时显示的就是原页面。
 
@@ -503,7 +503,7 @@ talking 保留模板，内容来自独立的动态列表，见第 15 节。
 
 - **写了新文章**：不用管。标签、归档、分类三页打开时都从 `local-search.xml` 读，照 Hexo 平时那样生成就行。标签的位置是算出来的，不用手摆；多到一屏放不下时，先只写星座名，点进去再看里面的标签。
 - **到了新的一年**：也不用管。2022 是月球，2023、2026 到 2030 各有一颗，编号 `y年份`，配方在 `scripts/radio/planets.json` 末尾；别的年份先轮着借这几颗（`js/columns.js` 里的 `OWN`）。想给某一年单做一颗：加一条配方，跑 `python3 scripts/radio/planet.py y2031`、`node scripts/radio/poster.mjs y2031`，再把年份写进 `OWN`。有三年以上时，归档先出总览，所有年份排成一条螺线。
-- **talking 加一句**：在 `data/talking.json` 数组里添加含 `date`（YYYY-MM-DD）和 `text` 的对象。空数组时只显示星球。有新内容时，再跑 `python3 scripts/columns/font.py` 更新字体。没跑也能看，新出现的字会用系统自带的宋体。
+- **talking 加一句**：在 `data/talking.json` 数组里添加含 `date`（YYYY-MM-DD）和 `text` 的对象。空数组时显示星球、标题和「暂无动态」。有新内容时，再跑 `python3 scripts/columns/font.py` 更新字体。没跑也能看，新出现的字会用系统自带的宋体。
 - **改自我介绍**：直接改 `about/index.html` 里那一段，一行一句，页面照着排；开头两处 `description` 一起改。中文使用 Noto Sans SC Light 本地子集，新增字用系统字体兜底，英文仍用 Jost。
 - **换头像**：`img/avatar.png` 是原页面用的图；星座是另外描的，要连 `img/about/portrait.json` 一起换（512 见方，`path` 是线条，`stars` 是星点，镜头圆心在 213,286.5）。
 
@@ -526,7 +526,7 @@ talking 保留模板，内容来自独立的动态列表，见第 15 节。
 一张一站，按离地球的远近从月球排到冥王星，再从头来。距离是两颗行星轨道半径的差，月球是到地球的距离。
 
 - **旧留言**写在 `js/board.js` 开头的 `OLD` 里，4 条留言、2 条回信，只有昵称、日期和文字。
-- **免登录留言和回信先审后显**。`js/board.js` 通过 `ENDPOINT` 访问独立的 Cloudflare Worker，首次读取成功才显示写入区。将 `WRITE` 设为 `false` 可关闭前端入口。读取失败则只显示旧卡，离页时取消未完成的请求。
+- **免登录留言和回信先审后显**。`js/board.js` 通过 `ENDPOINT` 访问独立的 Cloudflare Worker，先展示旧卡，读取成功后原地合并已审核内容并显示写入区。读取超时为 4 秒，提交超时为 12 秒。将 `WRITE` 设为 `false` 可关闭前端入口。读取失败则只显示旧卡，离页时取消未完成的请求。
 - GET 返回已批准的 `messages` 和 `replies`。POST 发送 `nick`、`text`，回信附上 `parent`。昵称 16 字，留言 120 字，回信 60 字。前后端均按 Unicode 码点计数。服务端再次校验、限流，返回 202 和 `pending: true` 后仅本页显示待审卡。限流或失败时保留草稿。审核在专用私有仓库中进行，未批准的内容不返回给其他访客。
 - **动画**：不回弹，只动位移和透明度，停下就不占 CPU；点开哪张，整叠的高度都不变，页面不会跳。字先排好，金属纹、反光、星球再一样一样画，不和正在起飞的背景抢；都好了才开场，最多等 1.2 秒。
 - **降级**：画不出星球和金属纹时换成纯色金属底，字照样看得清；减少动态时点开直接到位；样式没加载到时是原来的页面。
@@ -581,3 +581,10 @@ talking 保留模板，内容来自独立的动态列表，见第 15 节。
 - `js/utils.js` 在注册懒加载前跳过 Talking 和留言板的旧评论。保留隐藏挂载点，供明信片使用。免登录写入依然受第 16 节的服务配置限制。
 - 飞船图集由 `js/ship-frames.js` 在独立线程拆分，失败时改由页面分批拆分。飞过的中途行星使用停靠图。无显卡加速时，目的地的球面计算放在航程后段。显卡吃紧时，先准备到站视角，飞船和镜头继续移动。
 - `ONLY=shipFrames,guestPages,signal,board,postcards,columns,navigate node scripts/voyage/check.mjs` 检查登录框、宽屏电波、留言和栏目切换。
+
+## 22. 页面维护与回归检查
+
+- 《野马优化器算法》的 KaTeX 0.15.2 样式、字体和许可证位于 `css/katex-0.15.2/`。重新生成页面时保留 `/css/katex-0.15.2/katex.min.css` 链接。该链接在 body 末尾，站内切换由 `js/voyage.js` 的 `addStyles` 加载。检查脚本对基准文章仅替换这一个 URL 后逐字节比较。
+- 增删栏目时检查 `scripts/site_index.py` 中的公开栏目列表。增删或更新文章后运行 `python3 scripts/site_index.py`，一同更新根目录的站点地图、Atom 订阅和 robots 文件。订阅读取文章已有的标题、作者和日期，链接指向原文。站点地图不包含 404、开发工具或停用的样片。
+- 桌面电台在横屏且宽至少 960 像素、高至少 540 像素时给换歌轨道单独留一行，见闻随右栏滚动，换歌后回到栏顶。手机竖屏仍整页滚动。
+- `ONLY=layout,skin,guestLoading,historySync node scripts/voyage/check.mjs` 检查搜索配色、页脚、公式、友链、404、留言慢加载与网页历史。留言请求使用测试数据。电台各首歌的首屏轨道和正文可达性由 `ONLY=planets` 检查，日报抵达日由 `ONLY=paper` 检查。

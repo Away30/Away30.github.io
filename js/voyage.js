@@ -1593,7 +1593,8 @@
   function addStyles(doc) { // 目标页多出来的样式表，插到和原页一样的位置
     var have = {}, anchor = document.querySelector('link[href="/css/main.css"]'), jobs = [];
     eachNode(document.querySelectorAll('link[rel="stylesheet"]'), function (l) { have[l.href] = 1; });
-    eachNode(doc.querySelectorAll('head link[rel="stylesheet"]'), function (l) {
+    // Hexo 把公式样式放在正文之外的 body 末尾，站内切换也要带上。
+    eachNode(doc.querySelectorAll('head link[rel="stylesheet"], body link[rel="stylesheet"][href="/css/katex-0.15.2/katex.min.css"]'), function (l) {
       var href = new URL(l.getAttribute('href'), window.location.href).href;
       if (have[href]) { return; }
       var n = document.createElement('link'); n.rel = 'stylesheet'; n.href = href;
@@ -1836,7 +1837,15 @@
       if (window.location.pathname === path) { return; } // 只是页内锚点
       go(window.location.href, { push: false, y: e.state && e.state.y });
     });
-    var mark = window.history.pushState; window.history.pushState = function () { mark.apply(window.history, arguments); path = window.location.pathname; };
+    // 栏目内部用 replaceState 切换路径，两种写入都不会触发 popstate。
+    ['pushState', 'replaceState'].forEach(function (name) {
+      var update = window.history[name];
+      window.history[name] = function () {
+        var result = update.apply(this, arguments);
+        path = window.location.pathname;
+        return result;
+      };
+    });
     window.addEventListener('popstate', function () { path = window.location.pathname; });
     window.addEventListener('scroll', function () { // 记住读到哪里，后退时回到原处
       scrollUntil = performance.now() + 140; clearTimeout(noteT); noteT = setTimeout(note, 250);

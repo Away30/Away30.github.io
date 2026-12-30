@@ -47,6 +47,19 @@ html[data-user-color-scheme='light'] main:has(.ra, .np) { padding-bottom: 0; bac
 .ra-s i { display: grid; place-items: center; height: 80px; } .ra-s img { width: 50px; height: 50px; transition: transform .35s cubic-bezier(.3, 0, .2, 1); } .ra-s button:hover { color: #e6f4f4; } .ra-s button:hover img { transform: scale(1.16); }
 .ra-s button.ra-on { width: 92px; color: #ff9f55; font-weight: 700; } .ra-s button.ra-on img { transform: scale(1.56); }
 .ra-s > div > span i::after { display: grid; place-items: center; width: 36px; height: 36px; border: 1px dashed #ff9f55; border-radius: 50%; color: #ff9f55; background: #070c13; font-size: 1.1rem; font-style: normal; content: "+"; }
+/* 桌面为换歌轨道预留一行。长篇见闻在右栏内滚动，手机继续滚整页。 */
+@media (min-width: 960px) and (orientation: landscape) and (min-height: 540px) {
+  .ra-live { height: 100vh; height: 100svh; grid-template-rows: minmax(0, 1fr) auto; }
+  .ra-live .ra-list {
+    min-height: 0;
+    max-height: 100%;
+    overflow-y: auto;
+    padding-right: 14px;
+    scrollbar-width: thin;
+    scrollbar-color: #708990 rgba(145, 168, 178, .12);
+  }
+  .ra-s button:not(.ra-on), .ra-s > div > span { width: clamp(50px, 4.45vw, 62px); }
+}
 @media (min-aspect-ratio: 1/1) and (max-height: 800px) { .ra h2 { font-size: 2.3rem; } .ra .ra-a { margin-bottom: 1rem; } .ra-c { margin-bottom: 1.1rem; } .ra .ra-n { line-height: 1.7; } .ra-live { padding-top: 80px; } }
 @media (max-width: 1100px) and (min-aspect-ratio: 1/1) { .ra-c { flex-wrap: wrap; } .ra-c .ra-l { width: 100%; margin-left: 0; } }
 @media (max-aspect-ratio: 1/1) { /* 竖屏：星球在上，文字在下，那一排小星球可以左右滑 */
