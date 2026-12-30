@@ -37,6 +37,10 @@ async function open(ctx = {}) {
   const x = await browser.newContext({ viewport: { width: 1440, height: 810 }, colorScheme: 'dark', ...ctx }), errors = [];
   await x.route((u) => u.hostname !== 'localhost', (r) => {
     const n = basename(new URL(r.request().url()).pathname);
+    if (n === 'board') { // 回归检查不读写线上留言。
+      if (r.request().method() !== 'GET') return r.abort();
+      return r.fulfill({ headers: { 'Access-Control-Allow-Origin': B.url }, json: { messages: [], replies: [] } });
+    }
     if (/hm\.baidu|busuanzi|utteranc|giscus/.test(r.request().url())) return r.abort(); // 不要把测试算进访问统计
     if (!LIBS) return r.continue();
     return existsSync(join(LIBS, n)) ? r.fulfill({ path: join(LIBS, n) }) : r.abort();
@@ -222,6 +226,7 @@ const board = async () => {
   const ready = (p) => p.waitForFunction(() => { const w = document.querySelector('.pk-win'); return w && getComputedStyle(w).opacity === '1'; }, null, { timeout: 8000 }).catch(() => {}), strip = (p, i) => p.evaluate((k) => { const q = document.querySelectorAll('.pk-c')[k].getBoundingClientRect(); return [q.left + 90, q.top + 20]; }, i);
   await Promise.all([(async () => {
     const { p, x, errors } = await open(); await p.goto(B.url + '/board/', { waitUntil: 'load' }); await ready(p); await p.waitForTimeout(1800); let v = await look(p);
+    ok('留言板：读取成功后显示免登录表单', await p.locator('.pk-w').count() === 1);
     ok('留言板：4 条留言和 2 条回信都在，不显示旧登录框', v.cards === 4 && !v.lost.length && v.count === '留言4' && v.open === 3 && v.under === 'comments' && await p.locator('#comments').isHidden() && !(await p.content()).includes('你才是'), JSON.stringify(v));
     await p.evaluate(() => { document.documentElement.style.scrollBehavior = 'auto'; scrollTo(0, 330); }); await p.waitForTimeout(200); const h = v.h; await p.mouse.click(...await strip(p, 1)); await p.waitForTimeout(1300); v = await look(p); ok('点第 2 张，换它抽出来，整叠高度不变', v.open === 1 && v.h === h, JSON.stringify(v));
     await p.evaluate(() => document.querySelector('.pk-c').focus()); await p.keyboard.press('Enter'); await p.waitForTimeout(300); v = await look(p); ok('键盘也能点开', v.open === 0, JSON.stringify(v));
@@ -230,11 +235,11 @@ const board = async () => {
   })(), (async () => {
     const { p, x, errors } = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }); await p.goto(B.url + '/board/', { waitUntil: 'load' }); await ready(p); await p.evaluate(() => { document.documentElement.style.scrollBehavior = 'auto'; scrollTo(0, 200); }); await p.waitForTimeout(1800);
     await p.touchscreen.tap(...await strip(p, 0)); await p.waitForTimeout(1700); const v = await look(p), t = await p.evaluate(() => { const q = document.querySelector('.pk-c').getBoundingClientRect().top; return q >= 0 && q + 190 < innerHeight; }); ok('手机：点开第 1 张，整张在屏内，不横向溢出', v.open === 0 && t && v.wide <= 0 && !errors.length, JSON.stringify([v, t]) + errors.join()); await x.close();
-  })()]); await Promise.all([(async () => { // 还没打开的“写留言”也查着，接好后台就能用
+  })()]); await Promise.all([(async () => { // 用独立表单模拟投递
     const { p, x, errors } = await open(); await p.goto(B.url + '/board/', { waitUntil: 'load' }); await ready(p); const v = await p.evaluate(async () => {
       const at = document.createElement('div'), wait = (ms) => new Promise((f) => setTimeout(f, ms)); document.querySelector('.page-content').append(at); const k = window.AwayBoard.make(at, window.AwayBoard.old.slice(), {}); k.show(); at.scrollIntoView({ behavior: 'instant' }); await wait(1500);
       const under = k.wr.root.getBoundingClientRect().top > k.slot.getBoundingClientRect().bottom; k.wr.$ta.value = '路过，留个脚印'; k.wr.$who.value = '访客'; k.typed(); await wait(300); k.send(); const c = k.cards[4]; for (let i = 0; i < 80 && c && c.root.parentNode !== k.pile; i += 1) await wait(100); const y = c && c.root.getBoundingClientRect(), z = k.pile.getBoundingClientRect(); const out = { under, n: k.cards.length, open: k.state().open, wait: c && /待审核/.test(c.root.textContent), inside: c && c.root.parentNode === k.pile && y.top > z.top, clear: !k.wr.$ta.value && !k.wr.$who.value && !k.wr.busy }; k.kill(); return out; });
-    ok('写留言（还没打开）：在留言下面，寄出后插到最前面、标待审核，凹槽清空', v.under && v.n === 5 && v.open === 4 && v.wait && v.inside && v.clear && !errors.length, JSON.stringify(v) + errors.join()); await x.close();
+    ok('写留言（模拟回执）：在留言下面，寄出后插到最前面、标待审核，凹槽清空', v.under && v.n === 5 && v.open === 4 && v.wait && v.inside && v.clear && !errors.length, JSON.stringify(v) + errors.join()); await x.close();
   })(), (async () => {
     const { p, x, errors } = await open(); await p.addInitScript(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.toBlob = () => {}; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return this.id === 'voyage' ? get.call(this, k, ...a) : null; }; }); await p.goto(B.url + '/board/', { waitUntil: 'load' }); await ready(p); const v = await look(p), solid = await p.evaluate(() => /gradient/.test(getComputedStyle(document.querySelector('.pk-in')).backgroundImage));
     ok('画不出星球和金属纹时，留言照样看得清', v.cards === 4 && v.seen && !v.lost.length && solid, JSON.stringify([v, solid])); await x.close();

@@ -7,9 +7,9 @@
 window.AwayBoard = (() => {
   'use strict';
 
-  // 服务配置并验收前只展示旧留言。这里只填公开的 HTTPS 地址，凭据只放在 Worker。
-  const WRITE = false;
-  const ENDPOINT = '';
+  // 读取失败时只显示旧留言。凭据只放在 Worker。
+  const WRITE = true;
+  const ENDPOINT = 'https://away-board-test.1371266558.workers.dev/board';
   const LIMIT = 8;
 
   async function request(data, signal) {
